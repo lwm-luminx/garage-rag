@@ -20,7 +20,7 @@ description = "Local-first personal RAG over Postgres + pgvector, with authorshi
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
-authors = [{ name = "Rick Mark-Penwell" }]
+authors = [{ name = "Love Wins Media, Inc." }]
 keywords = ["embeddings", "mcp", "pgvector", "postgres", "rag", "search"]
 dynamic = ["version"]
 classifiers = [
