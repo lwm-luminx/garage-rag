@@ -1004,7 +1004,7 @@ are dated so a stale one can be spotted.
 
 ### Site and anything public
 
-- Copyright is "Rick Mark-Penwell". Site wording: Garage uploads nothing; an assistant querying it over MCP gets
+- Copyright is "Love Wins Media, Inc." (the company owns Garage; never write a personal name as the copyright holder). Site wording: Garage uploads nothing; an assistant querying it over MCP gets
   only the excerpts it retrieves. Never claim "nothing leaves the machine". Google Analytics (`G-85TQVVK80M`)
   runs with no consent banner, by Rick's choice.
 - `app_store_live: false` in `docs/_config.yml` keeps TestFlight links on the site; flip it when the Mac App

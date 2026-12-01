@@ -14,7 +14,7 @@ Gem::Specification.new do |spec|
   spec.description = "UniFFI bindings of Garage (https://garagerag.app), a local-first personal RAG pipeline: " \
                      "the garage command line, run in-process, and the embed worker, which hands each " \
                      "model-server request to a host you implement."
-  spec.authors = ["Rick Mark-Penwell"]
+  spec.authors = ["Love Wins Media, Inc."]
   spec.homepage = "https://garagerag.app"
   spec.license = "MIT"
   spec.metadata = {
