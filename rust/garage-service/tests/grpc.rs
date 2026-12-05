@@ -241,7 +241,8 @@ fn init_db_status_and_the_corpus_reads_answer_over_grpc() {
             let counts = client.get_stats(proto::StatsRequest {}).await.unwrap().into_inner();
             assert_eq!((counts.documents, counts.chunks), (1, 1));
             let sources = client.list_sources(proto::ListSourcesRequest {}).await.unwrap().into_inner();
-            assert_eq!(sources.sources.iter().map(|s| s.slug.as_str()).collect::<Vec<_>>(), ["notes"]);
+            // `default` is the memory store the migrations create (029_memory.sql).
+            assert_eq!(sources.sources.iter().map(|s| s.slug.as_str()).collect::<Vec<_>>(), ["default", "notes"]);
             let found = client
                 .search(proto::SearchRequest {
                     query: "wild yeast".into(),
@@ -280,6 +281,139 @@ fn init_db_status_and_the_corpus_reads_answer_over_grpc() {
             assert_eq!(json["chunk_count"], 1);
             let missing = client.corpus_document(proto::CorpusDocumentRequest::default()).await.unwrap_err();
             assert_eq!(missing.code(), Code::InvalidArgument);
+
+            server.stop().await;
+            let _ = std::fs::remove_dir_all(dir);
+        })
+    });
+}
+
+fn memory_call(transport: &str, op: &str, args: &serde_json::Value) -> proto::CorpusMemoryRequest {
+    proto::CorpusMemoryRequest {
+        caller: Some(proto::CorpusCaller { kind: "mcp".into(), transport: transport.into(), ..Default::default() }),
+        op: op.into(),
+        args_json: args.to_string(),
+    }
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn memories_are_written_over_stdio_only_and_kept_by_version() {
+    common::with_db_url(|_pool, url| {
+        Box::pin(async move {
+            let dir = socket_dir();
+            let socket = dir.join("grpc");
+            let server = Running::start(Endpoint::Unix(socket.clone()), None, Some(&url)).await;
+            let mut client = Client::new(unix_channel(&socket).await);
+            let json = |reply: proto::CorpusReadResponse| -> serde_json::Value {
+                serde_json::from_str(&reply.result_json).unwrap()
+            };
+
+            // mcp.writes defaults to stdio: the shared HTTP server is read-only.
+            let tools: Vec<String> =
+                ["rag_search", "rag_remember", "rag_update_memory", "rag_forget", "rag_list_memories"]
+                    .map(String::from)
+                    .to_vec();
+            let over = |transport: &str| proto::CorpusToolsRequest {
+                caller: Some(proto::CorpusCaller {
+                    kind: "mcp".into(),
+                    transport: transport.into(),
+                    ..Default::default()
+                }),
+                tools: tools.clone(),
+            };
+            assert_eq!(client.corpus_tools(over("stdio")).await.unwrap().into_inner().allowed, tools);
+            assert_eq!(
+                client.corpus_tools(over("http")).await.unwrap().into_inner().allowed,
+                ["rag_search", "rag_list_memories"]
+            );
+            let refused = client
+                .corpus_memory(memory_call("http", "remember", &serde_json::json!({"text": "x"})))
+                .await
+                .unwrap_err();
+            assert_eq!(refused.code(), Code::PermissionDenied);
+
+            let text = "Rick wants [[credential-provenance]] kept with the App Attest notes.";
+            let stored = json(
+                client
+                    .corpus_memory(memory_call(
+                        "stdio",
+                        "remember",
+                        &serde_json::json!({"text": text, "tags": ["door"]}),
+                    ))
+                    .await
+                    .unwrap()
+                    .into_inner(),
+            );
+            assert_eq!(stored["created"], true);
+            assert_eq!((stored["store"].as_str(), stored["version"].as_i64()), (Some("default"), Some(1)));
+            assert_eq!((stored["stated_by"].as_str(), stored["trust_tier"].as_str()), (Some("mcp"), Some("reference")));
+            assert_eq!(stored["links"], 1);
+            assert!(stored["uri"].as_str().unwrap().starts_with("memory://"));
+            let id = stored["memory_id"].as_i64().unwrap();
+
+            // Found by keyword at once, before any backfill.
+            let found = json(
+                client
+                    .corpus_search(proto::CorpusSearchRequest {
+                        query: "App Attest".into(),
+                        mode: "fts".into(),
+                        limit: 5,
+                        sources: vec!["default".into()],
+                        ..Default::default()
+                    })
+                    .await
+                    .unwrap()
+                    .into_inner(),
+            );
+            assert_eq!(found["count"], 1);
+
+            let edited = json(
+                client
+                    .corpus_memory(memory_call(
+                        "stdio",
+                        "update",
+                        &serde_json::json!({"memory_id": id, "title": "Provenance", "if_version": 1}),
+                    ))
+                    .await
+                    .unwrap()
+                    .into_inner(),
+            );
+            assert_eq!((edited["version"].as_i64(), edited["title"].as_str()), (Some(2), Some("Provenance")));
+            assert_eq!(edited["text"], text);
+            let stale = client
+                .corpus_memory(memory_call("stdio", "forget", &serde_json::json!({"memory_id": id, "if_version": 1})))
+                .await
+                .unwrap_err();
+            assert_eq!(stale.code(), Code::InvalidArgument);
+            assert!(stale.message().contains("version 2, not 1"), "{}", stale.message());
+
+            let listed = json(
+                client
+                    .corpus_memory(memory_call("http", "list", &serde_json::json!({"tag": "door"})))
+                    .await
+                    .unwrap()
+                    .into_inner(),
+            );
+            assert_eq!((listed["total"].as_i64(), listed["memories"][0]["memory_id"].as_i64()), (Some(1), Some(id)));
+
+            let gone = json(
+                client
+                    .corpus_memory(memory_call(
+                        "stdio",
+                        "forget",
+                        &serde_json::json!({"memory_id": id, "if_version": 2}),
+                    ))
+                    .await
+                    .unwrap()
+                    .into_inner(),
+            );
+            assert_eq!(gone["deleted"], true);
+            let missing = client
+                .corpus_memory(memory_call("stdio", "get", &serde_json::json!({"memory_id": id})))
+                .await
+                .unwrap_err();
+            assert_eq!(missing.code(), Code::NotFound);
 
             server.stop().await;
             let _ = std::fs::remove_dir_all(dir);

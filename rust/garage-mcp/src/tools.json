@@ -1355,5 +1355,608 @@
    },
    "title": "AgentResult"
   }
+ },
+ {
+  "description": "Store a memory in Garage: a durable fact, decision, preference or piece of context worth keeping across sessions.\n\nKeep one idea per memory, written so it reads well on its own. Search first (rag_search or\nrag_list_memories) and update an existing memory instead of storing a near-duplicate. Use\n[[name]] to link the memory to a note or document by its file name or title, as in a wiki;\nthe link is kept and resolved when the memory is read. A memory is recorded as stated by you\n(the assistant), not as the owner's own writing, and is found by rag_search with everything else.\n",
+  "inputSchema": {
+   "properties": {
+    "text": {
+     "description": "The memory, at most 16,000 characters. Markdown is fine.",
+     "title": "Text",
+     "type": "string",
+     "maxLength": 16000
+    },
+    "title": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "A short title, shown in lists and used as a [[name]] other notes can link to.",
+     "title": "Title"
+    },
+    "tags": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Short labels to file the memory under, such as a project or a person. Accepts one value or a list.",
+     "title": "Tags"
+    },
+    "store": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "A memory store's slug (rag_list_sources lists them with kind 'memory'). Default: 'default'.",
+     "title": "Store"
+    },
+    "corpus_class": {
+     "default": "document",
+     "description": "'communication' for something said in a private conversation: it is then never sent to a model server that is not on this machine.",
+     "enum": [
+      "document",
+      "communication"
+     ],
+     "title": "Corpus Class",
+     "type": "string"
+    },
+    "trust": {
+     "default": "reference",
+     "description": "'reference' (default) records it as your statement. 'authored' only when the text quotes the owner's own words or decision.",
+     "enum": [
+      "reference",
+      "authored"
+     ],
+     "title": "Trust",
+     "type": "string"
+    }
+   },
+   "required": [
+    "text"
+   ],
+   "type": "object",
+   "title": "rag_rememberArguments"
+  },
+  "name": "rag_remember",
+  "outputSchema": {
+   "properties": {
+    "memory_id": {
+     "title": "Memory Id",
+     "type": "integer"
+    },
+    "document_id": {
+     "title": "Document Id",
+     "type": "integer"
+    },
+    "store": {
+     "title": "Store",
+     "type": "string"
+    },
+    "uri": {
+     "title": "Uri",
+     "type": "string"
+    },
+    "title": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Title"
+    },
+    "text": {
+     "title": "Text",
+     "type": "string"
+    },
+    "tags": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Tags",
+     "type": "array"
+    },
+    "stated_by": {
+     "title": "Stated By",
+     "type": "string"
+    },
+    "corpus_class": {
+     "title": "Corpus Class",
+     "type": "string"
+    },
+    "trust_tier": {
+     "title": "Trust Tier",
+     "type": "string"
+    },
+    "version": {
+     "title": "Version",
+     "type": "integer",
+     "description": "Bumped by every edit. Pass it as if_version to rag_update_memory or rag_forget so a change made since you read the memory is not overwritten."
+    },
+    "created_at": {
+     "title": "Created At",
+     "type": "string"
+    },
+    "updated_at": {
+     "title": "Updated At",
+     "type": "string"
+    },
+    "chunks": {
+     "title": "Chunks",
+     "type": "integer"
+    },
+    "links": {
+     "title": "Links",
+     "type": "integer",
+     "description": "How many [[name]] links the text makes; rag_get_document(document_id) resolves them."
+    },
+    "created": {
+     "title": "Created",
+     "type": "boolean",
+     "description": "False when the same text was already stored in this store and that memory is returned instead."
+    }
+   },
+   "required": [
+    "memory_id",
+    "document_id",
+    "store",
+    "uri",
+    "title",
+    "text",
+    "tags",
+    "stated_by",
+    "corpus_class",
+    "trust_tier",
+    "version",
+    "created_at",
+    "updated_at",
+    "chunks",
+    "links",
+    "created"
+   ],
+   "title": "MemoryResult",
+   "type": "object"
+  }
+ },
+ {
+  "description": "Edit a memory you or another assistant stored: its text, title or tags. Fields left out stay as they are; an empty tag list clears the tags.\n\nPass if_version (the version from when you read it) so an edit made since is not overwritten.\nA memory that is a file on disk cannot be edited here.\n",
+  "inputSchema": {
+   "properties": {
+    "memory_id": {
+     "description": "The memory's id, from rag_remember, rag_list_memories or a search hit's document.",
+     "title": "Memory Id",
+     "type": "integer"
+    },
+    "text": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "The new text, at most 16,000 characters.",
+     "title": "Text"
+    },
+    "title": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "The new title; an empty string removes it.",
+     "title": "Title"
+    },
+    "tags": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "The new tags, replacing the old ones. An empty list clears them.",
+     "title": "Tags"
+    },
+    "if_version": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "The version you last read. When given, the call is refused if the memory has changed since, so read it again and retry.",
+     "title": "If Version"
+    }
+   },
+   "required": [
+    "memory_id"
+   ],
+   "type": "object",
+   "title": "rag_update_memoryArguments"
+  },
+  "name": "rag_update_memory",
+  "outputSchema": {
+   "properties": {
+    "memory_id": {
+     "title": "Memory Id",
+     "type": "integer"
+    },
+    "document_id": {
+     "title": "Document Id",
+     "type": "integer"
+    },
+    "store": {
+     "title": "Store",
+     "type": "string"
+    },
+    "uri": {
+     "title": "Uri",
+     "type": "string"
+    },
+    "title": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Title"
+    },
+    "text": {
+     "title": "Text",
+     "type": "string"
+    },
+    "tags": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Tags",
+     "type": "array"
+    },
+    "stated_by": {
+     "title": "Stated By",
+     "type": "string"
+    },
+    "corpus_class": {
+     "title": "Corpus Class",
+     "type": "string"
+    },
+    "trust_tier": {
+     "title": "Trust Tier",
+     "type": "string"
+    },
+    "version": {
+     "title": "Version",
+     "type": "integer",
+     "description": "Bumped by every edit. Pass it as if_version to rag_update_memory or rag_forget so a change made since you read the memory is not overwritten."
+    },
+    "created_at": {
+     "title": "Created At",
+     "type": "string"
+    },
+    "updated_at": {
+     "title": "Updated At",
+     "type": "string"
+    },
+    "chunks": {
+     "title": "Chunks",
+     "type": "integer"
+    },
+    "links": {
+     "title": "Links",
+     "type": "integer",
+     "description": "How many [[name]] links the text makes; rag_get_document(document_id) resolves them."
+    },
+    "created": {
+     "title": "Created",
+     "type": "boolean",
+     "description": "False when the same text was already stored in this store and that memory is returned instead."
+    }
+   },
+   "required": [
+    "memory_id",
+    "document_id",
+    "store",
+    "uri",
+    "title",
+    "text",
+    "tags",
+    "stated_by",
+    "corpus_class",
+    "trust_tier",
+    "version",
+    "created_at",
+    "updated_at",
+    "chunks",
+    "links",
+    "created"
+   ],
+   "title": "MemoryResult",
+   "type": "object"
+  }
+ },
+ {
+  "description": "Forget a memory: its text, chunks, vectors and links are removed from Garage. This cannot be undone.\n\nPass if_version so a memory that changed since you read it is not removed by mistake.\n",
+  "inputSchema": {
+   "properties": {
+    "memory_id": {
+     "description": "The memory's id.",
+     "title": "Memory Id",
+     "type": "integer"
+    },
+    "if_version": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "The version you last read. When given, the call is refused if the memory has changed since, so read it again and retry.",
+     "title": "If Version"
+    }
+   },
+   "required": [
+    "memory_id"
+   ],
+   "type": "object",
+   "title": "rag_forgetArguments"
+  },
+  "name": "rag_forget",
+  "outputSchema": {
+   "properties": {
+    "memory_id": {
+     "title": "Memory Id",
+     "type": "integer"
+    },
+    "document_id": {
+     "title": "Document Id",
+     "type": "integer"
+    },
+    "deleted": {
+     "title": "Deleted",
+     "type": "boolean"
+    },
+    "chunks_deleted": {
+     "title": "Chunks Deleted",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "memory_id",
+    "document_id",
+    "deleted",
+    "chunks_deleted"
+   ],
+   "title": "ForgetResult",
+   "type": "object"
+  }
+ },
+ {
+  "description": "List stored memories, most recently changed first, with their full text, tags, who stated them and their version.\n\nFilter by store, tag or a word in the title or text. For finding memories by meaning, use\nrag_search with source set to the store's slug.\n",
+  "inputSchema": {
+   "properties": {
+    "store": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Keep to one memory store.",
+     "title": "Store"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Keep to memories with this tag.",
+     "title": "Tag"
+    },
+    "query": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Keep to memories whose title or text contains this (case-insensitive).",
+     "title": "Query"
+    },
+    "limit": {
+     "default": 20,
+     "description": "Memories per page.",
+     "maximum": 100,
+     "minimum": 1,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "offset": {
+     "default": 0,
+     "description": "Memories to skip, for the next page.",
+     "minimum": 0,
+     "title": "Offset",
+     "type": "integer"
+    }
+   },
+   "type": "object",
+   "title": "rag_list_memoriesArguments"
+  },
+  "name": "rag_list_memories",
+  "outputSchema": {
+   "properties": {
+    "count": {
+     "title": "Count",
+     "type": "integer"
+    },
+    "total": {
+     "title": "Total",
+     "type": "integer"
+    },
+    "memories": {
+     "items": {
+      "properties": {
+       "memory_id": {
+        "title": "Memory Id",
+        "type": "integer"
+       },
+       "document_id": {
+        "title": "Document Id",
+        "type": "integer"
+       },
+       "store": {
+        "title": "Store",
+        "type": "string"
+       },
+       "uri": {
+        "title": "Uri",
+        "type": "string"
+       },
+       "title": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Title"
+       },
+       "text": {
+        "title": "Text",
+        "type": "string"
+       },
+       "tags": {
+        "items": {
+         "type": "string"
+        },
+        "title": "Tags",
+        "type": "array"
+       },
+       "stated_by": {
+        "title": "Stated By",
+        "type": "string"
+       },
+       "corpus_class": {
+        "title": "Corpus Class",
+        "type": "string"
+       },
+       "trust_tier": {
+        "title": "Trust Tier",
+        "type": "string"
+       },
+       "version": {
+        "title": "Version",
+        "type": "integer",
+        "description": "Bumped by every edit. Pass it as if_version to rag_update_memory or rag_forget so a change made since you read the memory is not overwritten."
+       },
+       "created_at": {
+        "title": "Created At",
+        "type": "string"
+       },
+       "updated_at": {
+        "title": "Updated At",
+        "type": "string"
+       },
+       "chunks": {
+        "title": "Chunks",
+        "type": "integer"
+       },
+       "links": {
+        "title": "Links",
+        "type": "integer",
+        "description": "How many [[name]] links the text makes; rag_get_document(document_id) resolves them."
+       }
+      },
+      "required": [
+       "memory_id",
+       "document_id",
+       "store",
+       "uri",
+       "title",
+       "text",
+       "tags",
+       "stated_by",
+       "corpus_class",
+       "trust_tier",
+       "version",
+       "created_at",
+       "updated_at",
+       "chunks",
+       "links"
+      ],
+      "title": "MemoryInfo",
+      "type": "object"
+     },
+     "title": "Memories",
+     "type": "array"
+    }
+   },
+   "required": [
+    "count",
+    "total",
+    "memories"
+   ],
+   "title": "MemoryList",
+   "type": "object"
+  }
  }
 ]

@@ -402,6 +402,9 @@ pub fn scan_feed(root: &Path, source_slug: &str, ticker: &mut Ticker<'_>) -> Sca
     result
 }
 
+/// The kind of a memory store (`data/sql/029_memory.sql`).
+pub const MEMORY_KIND: &str = "memory";
+
 /// What each kind counts, for a scan that could not start (`_ITEM_TYPES`).
 fn item_type(kind: &str) -> &'static str {
     match kind {
@@ -410,6 +413,7 @@ fn item_type(kind: &str) -> &'static str {
         "maildir" | "outlook" | "gmail" => "messages",
         "feed" => "entries",
         "claude" | "chatgpt" | "antigravity" => "sessions",
+        MEMORY_KIND => "memories",
         _ => "items",
     }
 }
@@ -423,6 +427,15 @@ pub fn scan_source(
     options: &ScanOptions<'_>,
     ticker: &mut Ticker<'_>,
 ) -> ScanResult {
+    if kind == MEMORY_KIND {
+        // A memory store (root `memory://`) holds what rag_remember stores: there is nothing to walk,
+        // and an ingest of it stops here, before anything is read or removed.
+        let mut result = ScanResult::new(source_slug, kind, root, item_type(kind));
+        let problem = "a memory store is filled by rag_remember, not by an ingest".to_owned();
+        result.details.insert("root_problem".to_owned(), json!(problem));
+        result.error = Some(problem);
+        return result;
+    }
     if crate::is_cloud_kind(kind) {
         // A cloud source (Dropbox, OneDrive, Outlook, Google Drive, Gmail) is listed, and counted, when it is ingested.
         let mut result = ScanResult::new(source_slug, kind, root, item_type(kind));

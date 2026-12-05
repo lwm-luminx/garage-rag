@@ -628,6 +628,11 @@ above maps them to crates); the Rust code keeps their names in its docs.
   `[[name]]` links of notes and memory files (not code, not communications), stored by `PersistDocument`
   with `provenance = 'stated'` and resolved by name when read (`garage_link_key` over each document's uri and
   title), never by id. `rag_get_document` returns `links` and `backlinks`; the graph has `LINKS_TO`.
+  Memories are the write path into the same corpus: `rag_remember`, `rag_update_memory` (with
+  `if_version`), `rag_forget` and `rag_list_memories`, over GarageService's `CorpusMemory`
+  (`memory.rs`, `029_memory.sql`). A memory is a document of a memory store (a source of kind `memory`,
+  `memory://`, never ingested) plus a `memories` row naming who stated it; `mcp.writes` (default `stdio`)
+  keeps writes to clients on the machine.
 
 - **Access hooks** (`rust/garage-access`, [docs/plans/access-hooks.md](docs/plans/access-hooks.md)) — every
   corpus read names its `Caller` (the app, `garage`, or an MCP client from `CorpusCaller`) and asks the

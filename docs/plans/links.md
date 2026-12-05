@@ -3,7 +3,7 @@ layout: default
 title: Links — the corpus as a memory
 description: Garage reads the [[name]] links that notes and assistant memory files already use, keeps each one as a stated edge between documents, resolves it by name when it is read, and returns links and backlinks with every document, so the corpus works as the memory an assistant follows link by link.
 date: 2026-12-05
-status: Active (phase 1, links stored at persist and resolved when read, in review)
+status: Active (phase 1, links, and the memory write path, in review)
 status_kind: active
 ---
 
@@ -93,6 +93,32 @@ Backlinks are the documents linking to either key of this one, newest first, at 
 schemes); `tests/links.rs` holds the key function, the write and replace, resolution to documents
 ingested afterwards (by name, by title, own source first), backlinks, and the classes that make none.
 
+## The write path (this change, with phase 1)
+
+Rick decided the first open question on 2026-12-05: Claude may write stated facts into Garage, into a
+memory store, with a version check, and what it writes is tagged as stated by Claude. That is
+[memory.md](memory.md)'s `rag_remember` design, cut to the part this needs:
+
+- **A memory store is a source** of kind `memory` with root `memory://` (`029_memory.sql`). The
+  migration makes one, `default`, created disabled so an ingest of every source passes it by; the
+  scanner and `BeginIngestSession` refuse it by name too, since a run would find no files and the
+  reconcile after it would delete every memory. Sync and import leave it out of `garage.json`.
+- **A memory is a document** of that store (`memory://<uuid>`, extractor `memory`) plus a `memories`
+  row: who stated it (`stated_by`, the MCP client's registered name, else `mcp`), tags and a version.
+  It is chunked as Markdown and stored through the same `replace_document` as an ingested file, so
+  full-text search finds it at once, the backfill embeds it like any chunk, and its `[[links]]` are
+  stored with `provenance = 'stated'`. Trust is `reference` (an assistant's statement), `authored` only
+  when the caller asks; the class is `document` unless the caller says `communication`, which keeps it
+  on the machine under the egress rules.
+- **The tools.** `rag_remember` (stores, or returns the existing memory when the same text is already
+  in the store), `rag_update_memory` and `rag_forget` (each takes `if_version` and refuses when the
+  memory changed since it was read), and `rag_list_memories` (by store, tag or text). They go through
+  one GarageService call, `CorpusMemory`, under the caller's access filter like every read.
+- **Who may write.** `mcp.writes`: `stdio` (default) lets only a client on the machine write, so a
+  hosted assistant through Garage Door or the loopback HTTP server reads but cannot write; `always`
+  and `never` are the other answers. The service enforces it twice: the write tools are left out of
+  `tools/list`, and `CorpusMemory` refuses a write with `PERMISSION_DENIED`.
+
 ## Phase 2: assistant memory as a source
 
 Rick's suggested first step: ingest the memory files as one more source. They are Markdown with links
@@ -135,10 +161,9 @@ content stays local:
 
 ## Open questions for Rick
 
-1. **The write path.** Garage's MCP is read-only for assistants today. Should Garage accept writes of
-   stated facts and notes from Claude, with a version check like memory's `if_version` (memory.md's
-   `rag_remember` with an expected hash), or stay read-only with cloud memory as Claude's only write
-   target and Garage as the store it points into?
+1. **The write path.** Decided 2026-12-05: yes, into a memory store, with a version check, tagged as
+   stated by Claude (above). Still open: whether Door callers should ever write (`mcp.writes` keeps
+   them out by default).
 2. **Provenance classes.** `stated` / `extracted` / `inferred` on links now; should facts take the same
    column (today their `extractor` says `metadata` or `langextract`)?
 3. **Stable ids.** A UUID per document (phase 3) or a content-derived id; and whether a link to a

@@ -257,6 +257,7 @@ pub const READ_PATHS: &[(&str, ReadPath)] = &[
     ("CorpusStats", ReadPath::Asks),
     // Reads no document: asks the policy's tool decision, not its document filter.
     ("CorpusTools", ReadPath::NotARead),
+    ("CorpusMemory", ReadPath::Asks),
 ];
 
 #[cfg(test)]

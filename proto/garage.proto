@@ -114,6 +114,10 @@ service GarageService {
     // Which of the MCP server's tools the caller may list and call (the access policy's
     // data.garage.tools.decision). garage-mcp asks before tools/list and each tools/call.
     rpc CorpusTools (CorpusToolsRequest) returns (CorpusToolsResponse);
+    // The memory tools (rag_remember, rag_update_memory, rag_forget, rag_list_memories): text an
+    // assistant stores in a memory store, as documents (docs/plans/memory.md, docs/plans/links.md).
+    // The writes answer only where `mcp.writes` lets the caller's transport write.
+    rpc CorpusMemory (CorpusMemoryRequest) returns (CorpusReadResponse);
 }
 
 // ---------------------------------------------------------------------------
@@ -1286,6 +1290,14 @@ message CorpusToolsRequest {
     CorpusCaller caller = 1;
     // The tools the MCP server offers, by name.
     repeated string tools = 2;
+}
+
+// One memory tool's call: `op` is remember | update | forget | list | get, `args_json` the tool's
+// checked arguments as a JSON object.
+message CorpusMemoryRequest {
+    CorpusCaller caller = 1;
+    string op = 2;
+    string args_json = 3;
 }
 
 message CorpusToolsResponse {

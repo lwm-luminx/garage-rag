@@ -206,6 +206,16 @@
           "type": "string",
           "description": "HTTP route the MCP endpoint is served on.",
           "default": "/mcp"
+        },
+        "writes": {
+          "type": "string",
+          "enum": [
+            "stdio",
+            "always",
+            "never"
+          ],
+          "description": "Which MCP clients may store, edit and forget memories (rag_remember, rag_update_memory, rag_forget): 'stdio' lets the assistants you registered, which each start their own server, write and keeps the shared HTTP server and Garage Door read-only; 'always' lets every client write, including any local process that reaches the HTTP server; 'never' makes every server read-only. Listing memories is a read and is not affected.",
+          "default": "stdio"
         }
       }
     },

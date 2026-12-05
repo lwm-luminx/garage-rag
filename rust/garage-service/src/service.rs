@@ -39,7 +39,7 @@ use crate::prompts::EffectivePrompt;
 use crate::registry::{StoragePlan, truncate_vector};
 use crate::search::{QueryEmbedder, SearchFilters, search, snippet};
 use crate::sources::{self, DEFAULT_MAX_DELETE_FRACTION};
-use crate::{backfill, corpus, db, graph, prompts, registrations};
+use crate::{backfill, corpus, db, graph, memory, prompts, registrations};
 
 /// What `GetVersion` and `garage --version` report: the app's release version. The `garage_rag`
 /// packages on PyPI and RubyGems take it too (rust/garage-rag's `version`, held to this by a test),
@@ -51,6 +51,9 @@ pub const VERSION: &str = "2.0.0";
 pub const MAX_REQUEST_BYTES: usize = 256 * 1024 * 1024;
 
 /// `json.dumps(..., ensure_ascii=False)`, as the Corpus* results were written.
+/// The MCP tools that write memories, which `mcp.writes` withholds from a transport it does not let write.
+pub const MEMORY_WRITE_TOOLS: [&str; 3] = ["rag_remember", "rag_update_memory", "rag_forget"];
+
 const CORPUS_JSON: pyjson::Style = pyjson::Style { compact: false, ensure_ascii: false };
 
 /// The service: a pool on the database `garage.json` names, the configuration (replaced by
@@ -768,8 +771,91 @@ impl GarageServiceTrait for GarageService {
         let r = request.into_inner();
         let client = self.client().await?;
         let caller = self.access.mcp_caller(&client, r.caller.as_ref()).await?;
-        let allowed = self.access.tools(&client, &caller, &r.tools).await?;
+        let mut allowed = self.access.tools(&client, &caller, &r.tools).await?;
+        // The memory writes only where `mcp.writes` lets the caller's transport write.
+        if !self.config().mcp_writes_allowed(&caller.transport) {
+            allowed.retain(|tool| !MEMORY_WRITE_TOOLS.contains(&tool.as_str()));
+        }
         ok(proto::CorpusToolsResponse { allowed })
+    }
+
+    async fn corpus_memory(
+        &self,
+        request: Request<proto::CorpusMemoryRequest>,
+    ) -> std::result::Result<Response<proto::CorpusReadResponse>, Status> {
+        let r = request.into_inner();
+        let mut client = self.client().await?;
+        let caller = self.access.mcp_caller(&client, r.caller.as_ref()).await?;
+        let access = self.access_filter(&client, &caller).await?;
+        let args: serde_json::Map<String, Value> = if r.args_json.trim().is_empty() {
+            serde_json::Map::new()
+        } else {
+            serde_json::from_str(&r.args_json)
+                .map_err(|e| ServiceError::invalid(format!("args_json is not a JSON object: {e}")))?
+        };
+        let writes = matches!(r.op.as_str(), "remember" | "update" | "forget");
+        if writes && !self.config().mcp_writes_allowed(&caller.transport) {
+            return Err(ServiceError::PermissionDenied(format!(
+                "memory writes are off for MCP clients over {} (mcp.writes)",
+                caller.transport
+            ))
+            .into());
+        }
+        let stated_by = caller
+            .registration
+            .as_ref()
+            .map(|registration| registration.client.clone())
+            .filter(|client| !client.is_empty())
+            .unwrap_or_else(|| "mcp".to_owned());
+        let text = |key: &str| args.get(key).and_then(Value::as_str).map(str::to_owned);
+        let int = |key: &str| args.get(key).and_then(Value::as_i64);
+        let strings = |key: &str| {
+            args.get(key)
+                .and_then(Value::as_array)
+                .map(|items| items.iter().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<String>>())
+        };
+        let version = |key: &str| int(key).and_then(|v| i32::try_from(v).ok());
+        let memory_id = || int("memory_id").ok_or_else(|| ServiceError::invalid("memory_id is required"));
+        let config = self.config();
+        let result = match r.op.as_str() {
+            "remember" => {
+                let request = memory::Remember {
+                    text: text("text").unwrap_or_default(),
+                    title: text("title"),
+                    tags: strings("tags").unwrap_or_default(),
+                    store: text("store").unwrap_or_default(),
+                    corpus_class: text("corpus_class").unwrap_or_default(),
+                    trust: text("trust").unwrap_or_default(),
+                    stated_by,
+                };
+                memory::remember(&mut client, &config, &request).await?
+            }
+            "update" => {
+                let request = memory::Update {
+                    memory_id: memory_id()?,
+                    text: text("text"),
+                    title: text("title"),
+                    tags: strings("tags"),
+                    if_version: version("if_version"),
+                    stated_by,
+                };
+                memory::update(&mut client, &config, &request, access.as_ref()).await?
+            }
+            "forget" => memory::forget(&client, memory_id()?, version("if_version"), access.as_ref()).await?,
+            "get" => memory::get(&client, memory_id()?, access.as_ref()).await?,
+            "list" => {
+                let query = memory::ListQuery {
+                    store: text("store"),
+                    tag: text("tag"),
+                    query: text("query"),
+                    limit: int("limit").unwrap_or(20),
+                    offset: int("offset").unwrap_or(0),
+                };
+                memory::list(&client, &query, access.as_ref()).await?
+            }
+            other => return Err(ServiceError::invalid(format!("unknown memory operation {other:?}")).into()),
+        };
+        ok(proto::CorpusReadResponse { result_json: pyjson::dumps(&result, CORPUS_JSON) })
     }
 
     // -- schema and settings ----------------------------------------------------------------

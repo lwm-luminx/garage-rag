@@ -27,6 +27,7 @@ pub mod host;
 pub mod langextract;
 pub mod links;
 pub mod mcp_install;
+pub mod memory;
 pub mod migrate;
 pub mod models;
 pub mod prompts;

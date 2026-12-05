@@ -186,6 +186,21 @@ key drops the path and a Markdown or text extension, lowercases, and makes runs
 of spaces, `_` and `-` one `-`. `rag_get_document` returns `links` (each with
 its resolved documents) and `backlinks`; the graph projects `LINKS_TO`.
 
+### `memories`
+
+What an MCP client asked Garage to remember (`029_memory.sql`, `garage-service`'s
+`memory.rs`, [plan](plans/links.md)). Each memory is a `documents` row of a
+memory store, a source of kind `memory` rooted at `memory://` (the migration
+makes `default`, disabled, so no ingest touches it), with uri `memory://<uuid>`;
+this table adds what a file has no place for.
+
+| Column | Purpose |
+|---|---|
+| `document_id` | the memory's document, unique, `ON DELETE CASCADE` |
+| `stated_by` | who stated it: the MCP client's registered name, else `mcp` |
+| `tags` | free tags, GIN-indexed for `rag_list_memories`' `tag` |
+| `version` | starts at 1 and grows with every edit; `if_version` must match it |
+
 ### `facts`
 
 Atomic, self-contained claims distilled out of a document's text by

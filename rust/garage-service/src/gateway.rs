@@ -154,7 +154,7 @@ pub async fn begin_session(client: &mut Client, config: &Config, source_slug: &s
         let rows = tx
             .query(
                 "SELECT id, slug, root, kind, default_class::text, default_trust::text, \
-                 coalesce(config->>'query', '') FROM sources WHERE enabled ORDER BY id",
+                 coalesce(config->>'query', '') FROM sources WHERE enabled AND kind <> 'memory' ORDER BY id",
                 &[],
             )
             .await?;
@@ -177,6 +177,14 @@ pub async fn begin_session(client: &mut Client, config: &Config, source_slug: &s
         let slugs = vec![source.slug.clone()];
         (source, slugs)
     };
+    // A memory store is written by `rag_remember` alone: an ingest run over it would find no files, and the
+    // `Reconcile` after it would delete every memory.
+    if source.kind == crate::memory::STORE_KIND {
+        return Err(ServiceError::failed(format!(
+            "{} is a memory store, filled by rag_remember, not by an ingest",
+            source.slug
+        )));
+    }
     ensure_self_author(&tx, config).await?;
     let run_id: i64 =
         tx.query_one("INSERT INTO ingest_runs (source_id) VALUES ($1) RETURNING id", &[&source.id]).await?.get(0);
