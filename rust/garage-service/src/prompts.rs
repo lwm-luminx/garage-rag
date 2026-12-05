@@ -33,7 +33,8 @@ pub const BUILTIN_PROMPT_NAMES: [&str; 1] = [DEFAULT_PROMPT_NAME];
 /// The projection's own vertex labels, which configuration may not take.
 pub const BUILTIN_VERTEX_LABELS: [&str; 5] = ["Document", "Chunk", "Author", "PotentialFact", "Fact"];
 /// The projection's own edge labels.
-pub const BUILTIN_EDGE_LABELS: [&str; 6] = ["HAS_CHUNK", "WROTE", "RECEIVED", "STATES", "RESTATES", "SUPPORTS"];
+pub const BUILTIN_EDGE_LABELS: [&str; 7] =
+    ["HAS_CHUNK", "WROTE", "RECEIVED", "STATES", "RESTATES", "SUPPORTS", "LINKS_TO"];
 
 /// The built-in `default` prompt's instructions (`DEFAULT_DESCRIPTION`).
 pub const DEFAULT_DESCRIPTION: &str = "Extract every standalone fact stated in this document.\n\n\

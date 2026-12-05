@@ -815,6 +815,8 @@ pub async fn replace_document(
         )
         .await?;
     }
+    // The [[name]] links the text makes (`028_document_links.sql`), replaced with the document.
+    crate::links::store(&tx, doc_id, &class, uri, content.as_deref()).await?;
     mark_seen(&tx, run_id, uri).await?;
     tx.commit().await?;
     Ok(payload.chunks.len())

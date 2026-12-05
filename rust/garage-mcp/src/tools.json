@@ -287,7 +287,7 @@
   }
  },
  {
-  "description": "Fetch a document's full extracted text, to read past a search snippet.",
+  "description": "Fetch a document's full extracted text, to read past a search snippet.\n\nAlso returns the [[name]] links the document makes, each with the documents it resolves to,\nand the documents that link to it (backlinks), so notes can be followed like a wiki.",
   "inputSchema": {
    "properties": {
     "document_id": {
@@ -391,6 +391,163 @@
     "content": {
      "title": "Content",
      "type": "string"
+    },
+    "links": {
+     "items": {
+      "properties": {
+       "kind": {
+        "title": "Kind",
+        "type": "string",
+        "enum": [
+         "link",
+         "embed"
+        ]
+       },
+       "target": {
+        "title": "Target",
+        "type": "string"
+       },
+       "scheme": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Scheme"
+       },
+       "anchor": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Anchor"
+       },
+       "label": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Label"
+       },
+       "char_start": {
+        "title": "Char Start",
+        "type": "integer"
+       },
+       "char_end": {
+        "title": "Char End",
+        "type": "integer"
+       },
+       "provenance": {
+        "title": "Provenance",
+        "type": "string",
+        "enum": [
+         "stated",
+         "extracted",
+         "inferred"
+        ]
+       },
+       "documents": {
+        "items": {
+         "properties": {
+          "document_id": {
+           "title": "Document Id",
+           "type": "integer"
+          },
+          "location": {
+           "title": "Location",
+           "type": "string"
+          },
+          "title": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "title": "Title"
+          }
+         },
+         "required": [
+          "document_id",
+          "location",
+          "title"
+         ],
+         "title": "LinkedDocument",
+         "type": "object"
+        },
+        "title": "Documents",
+        "type": "array",
+        "description": "The documents the name resolves to here, best first; empty when it names none yet."
+       }
+      },
+      "required": [
+       "kind",
+       "target",
+       "scheme",
+       "anchor",
+       "label",
+       "char_start",
+       "char_end",
+       "provenance",
+       "documents"
+      ],
+      "title": "DocumentLink",
+      "type": "object"
+     },
+     "title": "Links",
+     "type": "array"
+    },
+    "backlinks": {
+     "items": {
+      "properties": {
+       "document_id": {
+        "title": "Document Id",
+        "type": "integer"
+       },
+       "location": {
+        "title": "Location",
+        "type": "string"
+       },
+       "title": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Title"
+       },
+       "links": {
+        "title": "Links",
+        "type": "integer"
+       }
+      },
+      "required": [
+       "document_id",
+       "location",
+       "title",
+       "links"
+      ],
+      "title": "Backlink",
+      "type": "object"
+     },
+     "title": "Backlinks",
+     "type": "array"
     }
    },
    "required": [

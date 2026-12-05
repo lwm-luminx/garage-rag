@@ -623,6 +623,12 @@ above maps them to crates); the Rust code keeps their names in its docs.
   `schema_dir` names SQL to run) are answered only by a server bound to the Unix socket; a server on a
   TCP port gives `PERMISSION_DENIED`, since `SetSetting embedding.ollama_host` widens egress.
 
+- **Links** (`garage-service`'s `links.rs`, `data/sql/028_document_links.sql`,
+  [docs/plans/links.md](docs/plans/links.md), Rick 2026-12-05: "the corpus IS the memory system") — the
+  `[[name]]` links of notes and memory files (not code, not communications), stored by `PersistDocument`
+  with `provenance = 'stated'` and resolved by name when read (`garage_link_key` over each document's uri and
+  title), never by id. `rag_get_document` returns `links` and `backlinks`; the graph has `LINKS_TO`.
+
 - **Access hooks** (`rust/garage-access`, [docs/plans/access-hooks.md](docs/plans/access-hooks.md)) — every
   corpus read names its `Caller` (the app, `garage`, or an MCP client from `CorpusCaller`) and asks the
   `AccessPolicy` for a `SqlFilter` over `d`/`s`, which goes inside the read's own `WHERE`. A new

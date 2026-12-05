@@ -25,6 +25,7 @@ pub mod gateway;
 pub mod graph;
 pub mod host;
 pub mod langextract;
+pub mod links;
 pub mod mcp_install;
 pub mod migrate;
 pub mod models;
