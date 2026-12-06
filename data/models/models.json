@@ -47,7 +47,8 @@
         "Semantic search",
         "Personal document archives"
       ],
-      "featured": true
+      "featured": true,
+      "phone": true
     },
     {
       "name": "Nomic Embed Text v2 MoE",
@@ -73,7 +74,8 @@
         "Semantic search",
         "Matryoshka dimension reduction"
       ],
-      "featured": false
+      "featured": false,
+      "phone": true
     },
     {
       "name": "mxbai Embed XSmall",
@@ -97,7 +99,8 @@
         "Quick start / low-resource machines",
         "Semantic search"
       ],
-      "featured": true
+      "featured": true,
+      "phone": true
     },
     {
       "name": "mxbai Embed Large",
@@ -142,7 +145,8 @@
         "Semantic search",
         "Retrieval-augmented generation"
       ],
-      "featured": false
+      "featured": false,
+      "phone": true
     },
     {
       "name": "Snowflake Arctic Embed 2",

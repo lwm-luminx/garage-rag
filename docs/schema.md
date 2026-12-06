@@ -443,7 +443,11 @@ reads the list's older name, `fact_distil`, as distillation models. Every entry 
 `maker` (e.g. `IBM`), `country_of_origin` (an ISO 3166-1 alpha-2 code, e.g. `DE`) and
 `origin_zone` (`US`, `EU`, `CN`, `UK`, `CH` or `OTHER`, e.g. `EU` for `DE`), which the app
 shows as a badge and a test holds to the country; `tool_calling: true` marks a
-model trained to call tools, which can drive Garage's MCP tools. Reference embeddings of
+model trained to call tools, which can drive Garage's MCP tools. `phone: true` marks a text
+embedding model small enough for Garage Remote to run on a phone (one GGUF of a few hundred MB at
+most, no more than 1024 dimensions): a node whose search model carries it lets the phone embed a
+query itself against its on-device copy, which holds that model's vectors. A test in
+`garage-service`'s `catalog.rs` holds the tag to those limits. Reference embeddings of
 fixed inputs are kept apart from it, keyed by slug, in
 `docs/.data/model_test_vectors.json`, so the catalog the app fetches stays small.
 

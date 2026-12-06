@@ -228,4 +228,30 @@ mod tests {
         assert_eq!((own.provider.as_str(), own.distance.as_str(), own.modality.as_str()), ("llama_xpc", "l2", "text"));
         assert!(resolve_spec(&ModelRequest { modality: Some("audio".into()), ..request("bge-m3") }, &models).is_err());
     }
+
+    /// `phone: true` marks a text model Garage Remote can also run on the phone to embed a query
+    /// against the node's copy, so it must be one GGUF (no MRL truncation needed) of at most 1024
+    /// dimensions, a model the node itself can register.
+    #[test]
+    fn phone_models_are_small_downloadable_text_models() {
+        let text = include_str!("../../../data/models/models.json");
+        let document: Value = serde_json::from_str(text).unwrap();
+        let known = models_in(&document).unwrap();
+        let phone: Vec<&Map<String, Value>> = document["text_embedding"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(Value::as_object)
+            .filter(|entry| entry.get("phone").and_then(Value::as_bool) == Some(true))
+            .collect();
+        assert!(phone.len() >= 2, "the catalog should offer more than one phone model");
+        for entry in phone {
+            let slug = entry["slug"].as_str().unwrap();
+            for key in ["download_model_id", "download_file", "sha256"] {
+                assert!(entry.get(key).and_then(Value::as_str).is_some_and(|v| !v.is_empty()), "{slug}: no {key}");
+            }
+            let model = known.get(slug).unwrap_or_else(|| panic!("{slug}: not an embedding model"));
+            assert!(model.spec.dims <= 1024, "{slug}: {} dimensions is too wide for a phone", model.spec.dims);
+        }
+    }
 }
