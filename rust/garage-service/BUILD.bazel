@@ -45,7 +45,9 @@ rust_test(
     name = "garage-service-test",
     # schema.rs's test compares the generated schema with the committed copy (include_str!).
     # access.rs's test places every method of garage.proto.
+    # catalog.rs's test checks the phone models of the catalog.
     compile_data = [
+        "//data/models",
         "//docs:config_schema",
         "//proto:garage.proto",
     ],
