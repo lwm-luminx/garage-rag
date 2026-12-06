@@ -11,7 +11,8 @@
 //! `document_id`, `fact_class`, `prompt_name`, `fact`) and `Fact` (`distilled_fact_id`, `fact_class`,
 //! `statement`, `statement_generated`, `nodes`, `spread`, `drift`, `anchor_key`). Edges: `HAS_CHUNK`
 //! (Document -> Chunk), `WROTE` and `RECEIVED` (Author -> Document), `STATES` (Document ->
-//! PotentialFact), `RESTATES` (PotentialFact -> PotentialFact) and `SUPPORTS` (PotentialFact -> Fact).
+//! PotentialFact), `RESTATES` (PotentialFact -> PotentialFact), `SUPPORTS` (PotentialFact -> Fact) and
+//! `LINKS_TO` (Document -> Document, a `[[name]]` link to its best target; `links.rs`).
 //! A prompt's `graph` block ([`GraphSchema`]) adds vertex labels per class and edges from relation
 //! classes.
 //!
@@ -110,7 +111,7 @@ const VERTICES: [(&str, &str, &str); 5] = [
 ];
 
 /// label -> (from label, to label, SELECT) (`EDGES`).
-const EDGES: [(&str, &str, &str, &str); 6] = [
+const EDGES: [(&str, &str, &str, &str); 7] = [
     (
         "HAS_CHUNK",
         "Document",
@@ -153,6 +154,7 @@ const EDGES: [(&str, &str, &str, &str); 6] = [
         "SELECT f.id, f.distilled_fact_id, jsonb_strip_nulls(jsonb_build_object('similarity', f.distilled_similarity))
          FROM facts f WHERE f.distilled_fact_id IS NOT NULL AND f.restates_fact_id IS NULL",
     ),
+    ("LINKS_TO", "Document", "Document", crate::links::LINKS_TO_SELECT),
 ];
 
 /// SQL for the distilled fact of a class that a relation fact `r`'s attribute names
@@ -885,7 +887,7 @@ mod tests {
     fn the_projection_adds_configured_labels_after_the_builtins() {
         let (vertices, edges) = projection(&GraphSchema::default());
         assert_eq!(vertices.iter().map(|v| v.label.as_str()).collect::<Vec<_>>(), BUILTIN_V);
-        assert_eq!(edges.len(), 6);
+        assert_eq!(edges.len(), 7);
         let configured = crate::prompts::parse_prompts(&json!([{
             "name": "p", "description": "d", "examples": [{"text": "t"}],
             "graph": {
@@ -900,9 +902,9 @@ mod tests {
         assert_eq!(vertices.last().map(|v| v.label.as_str()), Some("Person"));
         assert!(vertices.iter().find(|v| v.label == "Fact").unwrap().select.contains("NOT (dm.fact_class"));
         let labels: Vec<&str> = edges.iter().map(|e| e.label.as_str()).collect();
-        assert_eq!(&labels[6..], ["SUPPORTS", "KNOWS", "RELATED_TO"]);
-        assert_eq!(edges[7].source, "Person");
-        assert_eq!(edges[7].params.len(), 11);
+        assert_eq!(&labels[6..], ["LINKS_TO", "SUPPORTS", "KNOWS", "RELATED_TO"]);
+        assert_eq!(edges[8].source, "Person");
+        assert_eq!(edges[8].params.len(), 11);
         assert_eq!(GraphSummary::default().message(), "no graph: this server has no Apache AGE");
     }
 

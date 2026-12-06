@@ -208,10 +208,12 @@ fn sources_are_added_synced_imported_and_removed() {
             let bad = client.add_source(add("x", &root, "", "secret")).await.unwrap_err();
             assert_eq!(bad.code(), Code::InvalidArgument);
             assert!(bad.message().contains("'secret' is not a valid TrustTier"));
+            // The memory store (`029_memory.sql`) is listed beside the folder.
             let listed = client.list_sources(proto::ListSourcesRequest {}).await.unwrap().into_inner();
-            assert_eq!(listed.sources.len(), 1);
+            let slugs: Vec<&str> = listed.sources.iter().map(|s| s.slug.as_str()).collect();
+            assert_eq!(slugs, ["default", "notes"]);
             assert_eq!(
-                (listed.sources[0].corpus_class.as_str(), listed.sources[0].trust_tier.as_str()),
+                (listed.sources[1].corpus_class.as_str(), listed.sources[1].trust_tier.as_str()),
                 ("code", "reference")
             );
 

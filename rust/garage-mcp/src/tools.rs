@@ -163,6 +163,10 @@ impl Toolbox {
             "rag_ask" => self.ask(&args, caller),
             "rag_generate" => self.generate(&args),
             "rag_agent" => self.agent(&args, caller),
+            "rag_remember" => Ok(self.corpus.memory(caller, "remember", &args)?),
+            "rag_update_memory" => Ok(self.corpus.memory(caller, "update", &args)?),
+            "rag_forget" => Ok(self.corpus.memory(caller, "forget", &args)?),
+            "rag_list_memories" => Ok(self.corpus.memory(caller, "list", &args)?),
             _ => self.read(name, &args, caller),
         }
     }
@@ -350,7 +354,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_published_tools_are_the_python_servers_eight() {
+    fn the_published_tools_are_the_python_servers_eight_and_the_memory_tools() {
         let names: Vec<&str> = TOOLS.iter().filter_map(|tool| tool["name"].as_str()).collect();
         assert_eq!(
             names,
@@ -362,7 +366,11 @@ mod tests {
                 "rag_stats",
                 "rag_ask",
                 "rag_generate",
-                "rag_agent"
+                "rag_agent",
+                "rag_remember",
+                "rag_update_memory",
+                "rag_forget",
+                "rag_list_memories"
             ]
         );
     }

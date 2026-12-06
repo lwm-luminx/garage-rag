@@ -73,6 +73,8 @@ const PROVIDERS: &[&str] = &["llama_xpc", "ollama", "lmstudio"];
 const INFERENCE_PROVIDERS: &[&str] = &["", "llama_xpc", "ollama", "lmstudio"];
 /// The privacy levels, most private first (`garage-access-rego`'s `policy/privacy.rego`).
 pub const PRIVACY_LEVELS: &[&str] = &["node", "cluster", "remote", "providers", "augmented"];
+/// `mcp.writes`: which transports may write memories.
+pub const MCP_WRITES: &[&str] = &["stdio", "always", "never"];
 
 /// Every setting the file accepts, in file order (`garage_rag.config.SECTIONS` with each
 /// field's default beside it).
@@ -274,6 +276,14 @@ pub static SECTIONS: &[Setting] = &[
     ),
     setting!("mcp", "port", "mcp_port", Kind::Int, 8787, "Port for the HTTP transport."),
     setting!("mcp", "path", "mcp_http_path", Kind::Str, "/mcp", "HTTP route the MCP endpoint is served on."),
+    setting!(
+        "mcp",
+        "writes",
+        "mcp_writes",
+        Kind::Choice(MCP_WRITES),
+        "stdio",
+        "Which MCP clients may store, edit and forget memories (rag_remember, rag_update_memory, rag_forget): 'stdio' lets the assistants you registered, which each start their own server, write and keeps the shared HTTP server and Garage Door read-only; 'always' lets every client write, including any local process that reaches the HTTP server; 'never' makes every server read-only. Listing memories is a read and is not affected."
+    ),
     setting!(
         "facts",
         "model",
@@ -601,6 +611,22 @@ impl Config {
     /// them from a running service.
     pub fn embed_settings(&self) -> garage_embed::Settings {
         garage_embed::Settings::from_service(|key| self.setting(key))
+    }
+
+    /// Whether an MCP client on `transport` (`stdio`, `http`) may write memories (`mcp.writes`).
+    pub fn mcp_writes_allowed(&self, transport: &str) -> bool {
+        match self.text("mcp_writes").as_str() {
+            "always" => true,
+            "never" => false,
+            _ => transport == "stdio",
+        }
+    }
+
+    /// `chunking.size` and `chunking.overlap`, the prose chunker's.
+    pub fn prose_chunking(&self) -> (usize, usize) {
+        let size = usize::try_from(self.integer("chunk_size")).unwrap_or(1000);
+        let overlap = usize::try_from(self.integer("chunk_overlap")).unwrap_or(0);
+        (size, overlap)
     }
 
     /// `mcp.host`, `mcp.port`, `mcp.path`.
@@ -1099,7 +1125,7 @@ mod tests {
         for setting in SECTIONS {
             assert_eq!(config.setting(&setting.name()).unwrap(), setting.default_value());
         }
-        assert_eq!(SECTIONS.len(), 46);
+        assert_eq!(SECTIONS.len(), 47);
     }
 
     #[test]

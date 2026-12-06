@@ -263,8 +263,16 @@ fn the_graph_is_projected_and_read_back_where_age_exists() {
             );
             assert_eq!(
                 summary.edges,
-                [("HAS_CHUNK", 2), ("WROTE", 1), ("RECEIVED", 0), ("STATES", 4), ("RESTATES", 0), ("SUPPORTS", 3)]
-                    .map(|(l, n)| (l.to_owned(), n))
+                [
+                    ("HAS_CHUNK", 2),
+                    ("WROTE", 1),
+                    ("RECEIVED", 0),
+                    ("STATES", 4),
+                    ("RESTATES", 0),
+                    ("SUPPORTS", 3),
+                    ("LINKS_TO", 0),
+                ]
+                .map(|(l, n)| (l.to_owned(), n))
             );
             assert!(summary.message().starts_with("graph 'garage': 2 Document, 2 Chunk, 1 Author"));
 

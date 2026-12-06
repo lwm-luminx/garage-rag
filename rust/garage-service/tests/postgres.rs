@@ -103,7 +103,7 @@ fn migration_010_drops_the_cloud_enrichment_column() {
             source(&client, "docs", json!({})).await;
             apply_twice(&client, "010_drop_cloud_enrichment.sql").await;
             assert!(!columns(&client, "sources").await.contains(&"allow_cloud_enrichment".to_owned()));
-            assert_eq!(scalar::<String>(&client, "SELECT slug FROM sources", &[]).await, "docs");
+            assert_eq!(scalar::<String>(&client, "SELECT slug FROM sources WHERE kind <> 'memory'", &[]).await, "docs");
         })
     });
 }

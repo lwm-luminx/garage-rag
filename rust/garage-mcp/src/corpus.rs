@@ -10,11 +10,11 @@ use std::future::Future;
 use std::sync::{Arc, Mutex};
 
 use garage_facade::proto::{
-    CorpusAuthorsRequest, CorpusCaller, CorpusDocumentRequest, CorpusSearchRequest, CorpusSourcesRequest,
-    CorpusStatsRequest, CorpusToolsRequest, GetSettingRequest,
+    CorpusAuthorsRequest, CorpusCaller, CorpusDocumentRequest, CorpusMemoryRequest, CorpusSearchRequest,
+    CorpusSourcesRequest, CorpusStatsRequest, CorpusToolsRequest, GetSettingRequest,
 };
 use garage_facade::{Client, Connection, FacadeError, GrpcTarget};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 /// How a client reached the server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -149,6 +149,18 @@ pub trait Corpus: Send + Sync {
         Ok(tools.to_vec())
     }
 
+    /// One memory tool (`op`: remember, update, forget, list), its checked arguments as a JSON object:
+    /// GarageService's `CorpusMemory`, which stores memories in a memory store and answers the writes
+    /// only where `mcp.writes` lets the caller's transport write. The default has no memory.
+    ///
+    /// # Errors
+    ///
+    /// [`CorpusError`] with the backend's message: a stale version, an unknown memory, writes off.
+    fn memory(&self, caller: &Caller, op: &str, args: &Map<String, Value>) -> Result<Value, CorpusError> {
+        let _ = (caller, op, args);
+        Err(CorpusError("this server keeps no memories".into()))
+    }
+
     /// One setting the backend runs with (SECTION.KEY), for the local model's configuration.
     ///
     /// # Errors
@@ -255,6 +267,16 @@ impl Corpus for GrpcCorpus {
         let request = CorpusToolsRequest { caller: Some(caller.proto()), tools: tools.to_vec() };
         let reply = self.call(|mut client| async move { client.corpus_tools(request).await })?;
         Ok(reply.allowed)
+    }
+
+    fn memory(&self, caller: &Caller, op: &str, args: &Map<String, Value>) -> Result<Value, CorpusError> {
+        let request = CorpusMemoryRequest {
+            caller: Some(caller.proto()),
+            op: op.to_string(),
+            args_json: Value::Object(args.clone()).to_string(),
+        };
+        let reply = self.call(|mut client| async move { client.corpus_memory(request).await })?;
+        decode(&reply.result_json)
     }
 
     fn setting(&self, name: &str) -> Result<Value, CorpusError> {

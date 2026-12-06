@@ -1826,6 +1826,17 @@ pub struct CorpusToolsRequest {
     #[prost(string, repeated, tag = "2")]
     pub tools: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
 }
+/// One memory tool's call: `op` is remember | update | forget | list | get, `args_json` the tool's
+/// checked arguments as a JSON object.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct CorpusMemoryRequest {
+    #[prost(message, optional, tag = "1")]
+    pub caller: ::core::option::Option<CorpusCaller>,
+    #[prost(string, tag = "2")]
+    pub op: ::prost::alloc::string::String,
+    #[prost(string, tag = "3")]
+    pub args_json: ::prost::alloc::string::String,
+}
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct CorpusToolsResponse {
     /// The ones the caller may list and call, in the order asked.
@@ -3347,6 +3358,33 @@ pub mod garage_service_client {
                 .insert(GrpcMethod::new("garage.GarageService", "CorpusTools"));
             self.inner.unary(req, path, codec).await
         }
+        /// The memory tools (rag_remember, rag_update_memory, rag_forget, rag_list_memories): text an
+        /// assistant stores in a memory store, as documents (docs/plans/memory.md, docs/plans/links.md).
+        /// The writes answer only where `mcp.writes` lets the caller's transport write.
+        pub async fn corpus_memory(
+            &mut self,
+            request: impl tonic::IntoRequest<super::CorpusMemoryRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::CorpusReadResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/garage.GarageService/CorpusMemory",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("garage.GarageService", "CorpusMemory"));
+            self.inner.unary(req, path, codec).await
+        }
     }
 }
 /// Generated server implementations.
@@ -3799,6 +3837,16 @@ pub mod garage_service_server {
             request: tonic::Request<super::CorpusToolsRequest>,
         ) -> std::result::Result<
             tonic::Response<super::CorpusToolsResponse>,
+            tonic::Status,
+        >;
+        /// The memory tools (rag_remember, rag_update_memory, rag_forget, rag_list_memories): text an
+        /// assistant stores in a memory store, as documents (docs/plans/memory.md, docs/plans/links.md).
+        /// The writes answer only where `mcp.writes` lets the caller's transport write.
+        async fn corpus_memory(
+            &self,
+            request: tonic::Request<super::CorpusMemoryRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::CorpusReadResponse>,
             tonic::Status,
         >;
     }
@@ -6512,6 +6560,51 @@ pub mod garage_service_server {
                     let inner = self.inner.clone();
                     let fut = async move {
                         let method = CorpusToolsSvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.unary(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
+                "/garage.GarageService/CorpusMemory" => {
+                    #[allow(non_camel_case_types)]
+                    struct CorpusMemorySvc<T: GarageService>(pub Arc<T>);
+                    impl<
+                        T: GarageService,
+                    > tonic::server::UnaryService<super::CorpusMemoryRequest>
+                    for CorpusMemorySvc<T> {
+                        type Response = super::CorpusReadResponse;
+                        type Future = BoxFuture<
+                            tonic::Response<Self::Response>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<super::CorpusMemoryRequest>,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as GarageService>::corpus_memory(&inner, request).await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = CorpusMemorySvc(inner);
                         let codec = tonic_prost::ProstCodec::default();
                         let mut grpc = tonic::server::Grpc::new(codec)
                             .apply_compression_config(

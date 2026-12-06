@@ -139,6 +139,9 @@ pub async fn rag_get_document(
     let chars = content.chars().count();
     let truncated = chars > max_chars;
     let shown: String = if truncated { content.chars().take(max_chars).collect() } else { content };
+    let tidy_uri = |uri: &str| tidy(uri, &home);
+    let links = crate::links::resolved_links(client, id, access, &tidy_uri).await?;
+    let backlinks = crate::links::backlinks(client, id, access, &tidy_uri).await?;
     Ok(json!({
         "document_id": id,
         "location": tidy(&row.get::<_, String>(1), &home),
@@ -151,6 +154,8 @@ pub async fn rag_get_document(
         "chunk_count": chunk_count,
         "truncated": truncated,
         "content": shown,
+        "links": links,
+        "backlinks": backlinks,
     }))
 }
 

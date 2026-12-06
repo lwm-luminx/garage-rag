@@ -1,5 +1,11 @@
 # Memory: text an agent stores, embedded and searched like everything else
 
+> **Status (2026-12-05):** the write path landed in a narrower form with [links.md](links.md): one
+> `default` store (`029_memory.sql`), `rag_remember`, `rag_update_memory`, `rag_forget` and
+> `rag_list_memories` over GarageService's `CorpusMemory`, an integer `version` for `if_version`, and
+> writes over stdio only by default (`mcp.writes`). Memory sources rooted on a folder are not built yet.
+> The text below stays as written.
+
 Design for the first write path into the corpus. An MCP client stores a piece of text; Garage keeps
 it, embeds it, returns it from `rag_search` beside file and message hits, and lets the client edit,
 delete and list what it stored. Memory files that assistants already keep on disk (`CLAUDE.md`,

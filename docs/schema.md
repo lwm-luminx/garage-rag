@@ -161,6 +161,46 @@ search's `direction` filter (`rag_search`, `garage search --direction`) keeps to
 messages. They are plain columns, not `jsonb`, because both search engines filter
 on `direction` in their `WHERE` clauses.
 
+### `document_links`
+
+The `[[name]]` links a document makes (`028_document_links.sql`,
+`garage-service`'s `links.rs`, [plan](plans/links.md)), replaced with the
+document on every `PersistDocument`. Read from `document`-class text and from
+Markdown filed as `code`, never from communications; fenced and inline code is
+skipped.
+
+| Column | Purpose |
+|---|---|
+| `kind` | `link` for `[[name]]`, `embed` for `![[name]]` |
+| `target` | the name as written, without its `#anchor` or `\|label` |
+| `scheme` | `garage` for `[[garage:<node>/<document>]]`, a document in another Garage; NULL otherwise |
+| `target_key` | `garage_link_key(target)`; NULL when there is a scheme |
+| `anchor` / `label` | the heading after `#` and the text after `\|` |
+| `char_start` / `char_end` | the whole link's span of `documents.content`, in code points |
+| `provenance` | `stated` (the author wrote it), `extracted` or `inferred`; the parser writes `stated` |
+
+A link is resolved when it is read, never stored as an id: its targets are the
+documents whose `garage_link_key(uri)` or `garage_link_key(title)` equals its
+key (both expression-indexed), the linking document's own source first. The
+key drops the path and a Markdown or text extension, lowercases, and makes runs
+of spaces, `_` and `-` one `-`. `rag_get_document` returns `links` (each with
+its resolved documents) and `backlinks`; the graph projects `LINKS_TO`.
+
+### `memories`
+
+What an MCP client asked Garage to remember (`029_memory.sql`, `garage-service`'s
+`memory.rs`, [plan](plans/links.md)). Each memory is a `documents` row of a
+memory store, a source of kind `memory` rooted at `memory://` (the migration
+makes `default`, disabled, so no ingest touches it), with uri `memory://<uuid>`;
+this table adds what a file has no place for.
+
+| Column | Purpose |
+|---|---|
+| `document_id` | the memory's document, unique, `ON DELETE CASCADE` |
+| `stated_by` | who stated it: the MCP client's registered name, else `mcp` |
+| `tags` | free tags, GIN-indexed for `rag_list_memories`' `tag` |
+| `version` | starts at 1 and grows with every edit; `if_version` must match it |
+
 ### `facts`
 
 Atomic, self-contained claims distilled out of a document's text by

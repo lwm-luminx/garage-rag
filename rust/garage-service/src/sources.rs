@@ -346,7 +346,8 @@ pub async fn sync_sources(client: &mut Client, config: &Config, apply: bool) -> 
     }
     let rows = tx
         .query(
-            "SELECT s.slug, count(d.id) FROM sources s LEFT JOIN documents d ON d.source_id = s.id GROUP BY s.slug ORDER BY s.slug",
+            "SELECT s.slug, count(d.id) FROM sources s LEFT JOIN documents d ON d.source_id = s.id \
+             WHERE NOT (s.kind = 'memory' AND s.root = 'memory://') GROUP BY s.slug ORDER BY s.slug",
             &[],
         )
         .await?;
@@ -388,7 +389,9 @@ pub async fn import_sources(client: &Client, target: &Path) -> Result<ImportSour
     let mut specs = config.source_specs()?;
     let rows = client
         .query(
-            "SELECT slug, root, kind, default_class::text, default_trust::text, config, enabled FROM sources ORDER BY slug",
+            // A memory store is the service's own (`029_memory.sql`), never declared in the file.
+            "SELECT slug, root, kind, default_class::text, default_trust::text, config, enabled FROM sources \
+             WHERE NOT (kind = 'memory' AND root = 'memory://') ORDER BY slug",
             &[],
         )
         .await?;

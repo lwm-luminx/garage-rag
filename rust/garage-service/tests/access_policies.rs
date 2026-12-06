@@ -536,7 +536,11 @@ fn a_privacy_level_is_a_base_policy_a_stored_module_modifies() {
             document(&db, notes, "plan", "harbour plan", "document").await;
             document(&db, notes, "chat", "harbour chat", "communication").await;
             let Running { mut client, stop, task } = start(&url).await;
-            let offered: Vec<String> = garage_mcp::tools::tool_names();
+            // The memory writes are offered over stdio only (`mcp.writes`), and these callers come through Door.
+            let offered: Vec<String> = garage_mcp::tools::tool_names()
+                .into_iter()
+                .filter(|name| !garage_service::service::MEMORY_WRITE_TOOLS.contains(&name.as_str()))
+                .collect();
             let search = |caller: Option<proto::CorpusCaller>| proto::CorpusSearchRequest {
                 caller,
                 query: "harbour".into(),

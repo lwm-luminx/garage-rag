@@ -327,6 +327,8 @@ struct SourceRowPresentation: Equatable {
             return "envelope"
         case "spotlight":
             return "magnifyingglass"
+        case "memory":
+            return "brain"
         default:
             break
         }
@@ -718,6 +720,7 @@ enum SourceKinds {
         case "outlook": "Outlook mail"
         case "google_drive": "Google Drive"
         case "gmail": "Gmail"
+        case "memory": "Memory store"
         default: kind
         }
     }
