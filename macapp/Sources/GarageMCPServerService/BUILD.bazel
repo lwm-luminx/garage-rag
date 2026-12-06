@@ -75,3 +75,12 @@ label_flag(
     build_setting_default = ":GarageMCPServerService",
     visibility = ["//visibility:public"],
 )
+
+# For a build's own MCP service, which keeps this bundle's identifier, Info.plist and entitlements.
+exports_files(
+    [
+        "GarageMCPServerService.entitlements",
+        "Info.plist",
+    ],
+    visibility = ["//visibility:public"],
+)
