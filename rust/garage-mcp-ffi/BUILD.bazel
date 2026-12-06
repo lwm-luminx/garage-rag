@@ -24,7 +24,18 @@ cc_library(
     hdrs = ["include/garage_mcp.h"],
     includes = ["include"],
     visibility = ["//visibility:public"],
-    deps = [":garage_mcp_ffi_static"],
+    deps = [":static"],
+)
+
+# The static library behind that header: this crate's own unless a build names another, as
+# garage-enterprise's App Store build does to link its MCP service's other Rust (corpus sync) into the
+# same library. Two Rust static libraries in one binary each carry Rust's standard library, and the link
+# fails; the one named here must export garage_mcp.h's symbols, for example by depending on
+# :garage_mcp_ffi_lib and re-exporting it.
+label_flag(
+    name = "static",
+    build_setting_default = ":garage_mcp_ffi_static",
+    visibility = ["//visibility:public"],
 )
 
 rust_library(
@@ -32,6 +43,7 @@ rust_library(
     srcs = glob(["src/**/*.rs"]),
     crate_name = "garage_mcp_ffi",
     edition = "2024",
+    visibility = ["//visibility:public"],
     deps = _DEPS,
 )
 
