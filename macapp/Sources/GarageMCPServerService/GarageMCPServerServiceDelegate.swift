@@ -115,17 +115,27 @@ open class GarageMCPServerServiceDelegate: GarageXPCServiceBase, GarageMCPServer
             GarageXPCSelfTest(
                 name: "MCP Server",
                 description: "The Rust MCP server is linked into this process and answers initialize and tools/list."
-            ) {
-                // Neither message reads the corpus, so no backend is needed.
-                let target = GarageMCPRustServer.GRPCTarget.tcp(host: "127.0.0.1", port: 1)
+            ) { [weak self] in
+                // tools/list asks the access policy which tools this caller may see, through
+                // GarageService, so the test needs the backend the app configured.
+                guard let self, let target = self.grpc else {
+                    throw GarageXPCSelfTestSkipped("GARAGE_GRPC_SOCKET / GARAGE_GRPC_PORT are not configured")
+                }
+                let token = self.configurationValue(GarageXPCConfigurationKey.grpcToken)
                 let initialize: [String: Any] = [
                     "jsonrpc": "2.0", "id": 1, "method": "initialize",
                     "params": ["protocolVersion": "2025-06-18", "capabilities": [:] as [String: Any], "clientInfo": ["name": "self-test", "version": "1"]],
                 ]
                 let list: [String: Any] = ["jsonrpc": "2.0", "id": 2, "method": "tools/list"]
                 do {
-                    let hello = try GarageMCPRustServer.handle(message: initialize, grpc: target, token: nil)
-                    let tools = try GarageMCPRustServer.handle(message: list, grpc: target, token: nil)
+                    let hello = try GarageMCPRustServer.handle(message: initialize, grpc: target, token: token)
+                    let tools = try GarageMCPRustServer.handle(message: list, grpc: target, token: token)
+                    if let error = tools?["error"] as? [String: Any] {
+                        throw GarageXPCSelfTestFailure(
+                            "The MCP server could not list its tools",
+                            details: "\(error["message"] as? String ?? "no message") (GarageService at \(target.description))"
+                        )
+                    }
                     let info = (hello?["result"] as? [String: Any])?["serverInfo"] as? [String: Any]
                     let names = ((tools?["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
                     guard !names.isEmpty else {
