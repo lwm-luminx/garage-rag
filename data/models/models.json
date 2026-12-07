@@ -103,6 +103,56 @@
       "phone": true
     },
     {
+      "name": "Granite Embedding Small English R2",
+      "model_id": "ibm-granite/granite-embedding-small-english-r2",
+      "model_card_url": "https://huggingface.co/ibm-granite/granite-embedding-small-english-r2",
+      "maker": "IBM",
+      "country_of_origin": "US",
+      "origin_zone": "US",
+      "slug": "granite-embedding-small-r2",
+      "model_ref": "granite-embedding-small-r2",
+      "provider": "llama_xpc",
+      "native_dims": 384,
+      "default_dims": 384,
+      "distance": "cosine",
+      "context_size": 8192,
+      "download_model_id": "mradermacher/granite-embedding-small-english-r2-GGUF",
+      "download_file": "granite-embedding-small-english-r2.Q8_0.gguf",
+      "sha256": "d4b41f5d7db712806722103a1c6aba2f0fe99f77740501d6f313c8240641f145",
+      "description": "IBM's 47M-parameter English retrieval model with a long 8K context, small enough to run on a phone.",
+      "use_cases": [
+        "Semantic search",
+        "Long documents on low-resource devices"
+      ],
+      "featured": false,
+      "phone": true
+    },
+    {
+      "name": "all-MiniLM-L6-v2",
+      "model_id": "sentence-transformers/all-MiniLM-L6-v2",
+      "model_card_url": "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2",
+      "maker": "Sentence Transformers",
+      "country_of_origin": "DE",
+      "origin_zone": "EU",
+      "slug": "all-minilm-l6-v2",
+      "model_ref": "all-minilm-l6-v2",
+      "provider": "llama_xpc",
+      "native_dims": 384,
+      "default_dims": 384,
+      "distance": "cosine",
+      "context_size": 256,
+      "download_model_id": "second-state/All-MiniLM-L6-v2-Embedding-GGUF",
+      "download_file": "all-MiniLM-L6-v2-Q8_0.gguf",
+      "sha256": "263215c3cadd6e16740741a7624ab4cbb6c8e777688bd5331ecfbf5681c2f8ed",
+      "description": "The classic tiny sentence embedding model (22M): very fast and light, best for short passages.",
+      "use_cases": [
+        "Quick start / low-resource machines",
+        "Short-text similarity"
+      ],
+      "featured": false,
+      "phone": true
+    },
+    {
       "name": "mxbai Embed Large",
       "model_id": "mixedbread-ai/mxbai-embed-large",
       "model_card_url": "https://huggingface.co/mixedbread-ai/mxbai-embed-large-v1",
@@ -150,8 +200,8 @@
     },
     {
       "name": "Snowflake Arctic Embed 2",
-      "model_id": "Snowflake/snowflake-arctic-embed-m-v2.0",
-      "model_card_url": "https://huggingface.co/Snowflake/snowflake-arctic-embed-m-v2.0",
+      "model_id": "Snowflake/snowflake-arctic-embed-l-v2.0",
+      "model_card_url": "https://huggingface.co/Snowflake/snowflake-arctic-embed-l-v2.0",
       "maker": "Snowflake",
       "country_of_origin": "US",
       "origin_zone": "US",
@@ -162,10 +212,10 @@
       "default_dims": 1024,
       "distance": "cosine",
       "context_size": 8192,
-      "download_model_id": "ChristianAzinn/snowflake-arctic-embed-m-gguf",
-      "download_file": "snowflake-arctic-embed-m-Q8_0.GGUF",
-      "sha256": "670a415c5b42b1b317eb7116a154c08e7b7a69550d088f3b46520d8b3d0741a8",
-      "description": "Snowflake's Arctic embedding model, tuned for retrieval quality with strong benchmark performance.",
+      "download_model_id": "Casual-Autopsy/snowflake-arctic-embed-l-v2.0-gguf",
+      "download_file": "snowflake-arctic-embed-l-v2.0-q8_0.gguf",
+      "sha256": "0be8320ecb0fb6e205f0a1419ce3d468834bc44d02cbfda5fd171b3681b12597",
+      "description": "Snowflake's multilingual Arctic Embed 2 (568M), tuned for retrieval quality with strong benchmark performance.",
       "use_cases": [
         "Semantic search",
         "High-accuracy retrieval"
