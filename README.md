@@ -1,5 +1,10 @@
 # Garage
 
+[![Website](https://img.shields.io/badge/website-garagerag.app-0f766e)](https://garagerag.app/)
+[![Mac App Store](https://img.shields.io/badge/Mac_App_Store-Garage-1d4ed8)](https://apps.apple.com/app/id6811306880)
+[![MCP 2.0](https://img.shields.io/badge/MCP-2.0-b45309)](https://modelcontextprotocol.io/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A local-first personal Retrieval-Augmented Generation (RAG) pipeline and knowledge indexing system powered by
 PostgreSQL + pgvector. Garage indexes personal documents, code repositories, and notes with automated authorship
 attribution, multi-model vector embeddings, hybrid full-text/vector search via Reciprocal Rank Fusion (RRF), and

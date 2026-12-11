@@ -13,7 +13,7 @@ windows_page: true
   {% if windows_open %}
   <div class="hero-actions">
     <a id="windows-alpha-download" href="{{ site.windows_alpha_url }}" class="btn btn-primary btn-large" target="_blank" rel="noopener">Download the Windows alpha ↗</a>
-    <a href="https://github.com/rickmark/garage-rag/releases" class="btn btn-secondary btn-large" target="_blank" rel="noopener">All releases ↗</a>
+    <a href="https://github.com/lwm-luminx/garage-rag/releases" class="btn btn-secondary btn-large" target="_blank" rel="noopener">All releases ↗</a>
   </div>
   <p class="download-meta">64-bit Windows (x64) · alpha: unfinished, free</p>
   {% endif %}
@@ -22,7 +22,7 @@ windows_page: true
 {% unless windows_open %}
 <div class="callout callout-warning">
   <div class="callout-title">⏳ The alpha hasn't been posted yet</div>
-  <p>The download link appears on this page when the first Windows build is ready. To hear about it, watch the <a href="https://github.com/rickmark/garage-rag" target="_blank" rel="noopener">repository on GitHub</a> (<strong>Watch → Custom → Releases</strong>). In the meantime, Garage runs on <a href="{{ '/#download' | relative_url }}">macOS</a> and from the command line on <a href="{{ '/linux.html' | relative_url }}">Linux</a>.</p>
+  <p>The download link appears on this page when the first Windows build is ready. To hear about it, watch the <a href="https://github.com/lwm-luminx/garage-rag" target="_blank" rel="noopener">repository on GitHub</a> (<strong>Watch → Custom → Releases</strong>). In the meantime, Garage runs on <a href="{{ '/#download' | relative_url }}">macOS</a> and from the command line on <a href="{{ '/linux.html' | relative_url }}">Linux</a>.</p>
 </div>
 {% endunless %}
 
@@ -62,7 +62,7 @@ The [user guide]({{ '/support/guide.html#command-line-interface' | relative_url 
 
 ## Tell us what you find
 
-Alpha testers shape the Windows version. When something breaks or feels wrong, [open an issue on GitHub](https://github.com/rickmark/garage-rag/issues/new) with your Windows version, the Garage build, what you did and what happened, plus any error output. The [contact page]({{ '/support/contact.html' | relative_url }}) has a checklist. Fixes are welcome too: see [how to contribute]({{ '/contributing.html' | relative_url }}).
+Alpha testers shape the Windows version. When something breaks or feels wrong, [open an issue on GitHub](https://github.com/lwm-luminx/garage-rag/issues/new) with your Windows version, the Garage build, what you did and what happened, plus any error output. The [contact page]({{ '/support/contact.html' | relative_url }}) has a checklist. Fixes are welcome too: see [how to contribute]({{ '/contributing.html' | relative_url }}).
 
 <div class="callout callout-info">
   <div class="callout-title">🛡️ Same privacy, every platform</div>

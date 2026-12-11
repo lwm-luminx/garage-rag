@@ -27,6 +27,8 @@
   {% if page.testflight_page and site.testflight_url == "" %}<meta name="robots" content="noindex">{% endif %}
   {% if page.windows_page and site.windows_alpha_url == "" %}<meta name="robots" content="noindex">{% endif %}
   {% if page.structured_data %}<script type="application/ld+json">{{ page.structured_data | jsonify }}</script>{% endif %}
+  <link rel="sitemap" type="application/xml" href="{{ '/sitemap.xml' | absolute_url }}">
+  <link rel="alternate" type="text/plain" href="{{ '/llms.txt' | absolute_url }}" title="LLM Documentation Summary">
   <link rel="icon" type="image/png" href="{{ '/assets/favicon.png' | relative_url }}">
   <link rel="apple-touch-icon" href="{{ '/assets/logo.png' | relative_url }}">
   <link rel="preload" href="{{ '/assets/fonts/IBMPlexSans-Var-latin.woff2' | relative_url }}" as="font" type="font/woff2" crossorigin>
@@ -51,7 +53,7 @@
         <a href="{{ '/support/' | relative_url }}" class="nav-link {% if in_support %}active{% endif %}">Support</a>
         <a href="{{ '/about.html' | relative_url }}" class="nav-link {% if page.url == '/about.html' %}active{% endif %}">About</a>
         <a href="{{ '/contributing.html' | relative_url }}" class="nav-link {% if page.url == '/contributing.html' %}active{% endif %}">Contribute</a>
-        <a href="https://github.com/rickmark/garage-rag" class="nav-link" target="_blank" rel="noopener">GitHub ↗</a>
+        <a href="https://github.com/lwm-luminx/garage-rag" class="nav-link" target="_blank" rel="noopener">GitHub ↗</a>
       </nav>
     </div>
   </header>
@@ -84,7 +86,7 @@
       <div>
         <strong>Garage</strong> — Local-First Personal RAG & Knowledge Indexing.
         <br>
-        <small>Built on PostgreSQL, pgvector and the Model Context Protocol (MCP). For macOS, with <a href="{{ '/windows.html' | relative_url }}">Windows in alpha</a> and <a href="{{ '/linux.html' | relative_url }}">Linux</a> from the command line. Free and <a href="https://github.com/rickmark/garage-rag" target="_blank" rel="noopener">open source</a>.</small>
+        <small>Built on PostgreSQL, pgvector and the Model Context Protocol (MCP). For macOS, with <a href="{{ '/windows.html' | relative_url }}">Windows in alpha</a> and <a href="{{ '/linux.html' | relative_url }}">Linux</a> from the command line. Free and <a href="https://github.com/lwm-luminx/garage-rag" target="_blank" rel="noopener">open source</a>.</small>
         <p class="footer-lwm"><span class="lwm-heart-text" aria-hidden="true">♥</span> A <a href="https://lovewins.media" target="_blank" rel="noopener">Love Wins Media</a> product <span class="footer-lwm-sep" aria-hidden="true">·</span> <span class="footer-lwm-copy">© {{ site.time | date: '%Y' }} Love Wins Media Inc.</span></p>
       </div>
       <div class="footer-links">
@@ -103,7 +105,8 @@
         <a href="{{ '/contributing.html' | relative_url }}">Contribute</a>
         <a href="{{ '/plans/' | relative_url }}">Plans</a>
         <a href="{{ '/about.html' | relative_url }}">About the Creator</a>
-        <a href="https://github.com/rickmark/garage-rag" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://lwm-luminx.github.io/" target="_blank" rel="noopener">Open Source</a>
+        <a href="https://github.com/lwm-luminx/garage-rag" target="_blank" rel="noopener">GitHub</a>
       </div>
     </div>
   </footer>

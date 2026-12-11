@@ -29,7 +29,7 @@ automatically, and indexed documents, messages, and search results are never inc
 can copy it, save it as Markdown, or open a pre-filled GitHub issue in your browser — where you get one
 more chance to read it before posting.
 
-**By hand**: [open a GitHub Issue](https://github.com/rickmark/garage-rag/issues) and include:
+**By hand**: [open a GitHub Issue](https://github.com/lwm-luminx/garage-rag/issues) and include:
   - Operating system and computer model (e.g., macOS 15.0 Sequoia on an M3 MacBook Air, Windows 11 x64, or Ubuntu 24.04)
   - Garage version / commit hash
   - Relevant sanitized log snippets (see below)
@@ -37,7 +37,7 @@ more chance to read it before posting.
 
 ### 2. Feature Requests & Discussions
 Have an idea for a new extractor, embedding provider, or MCP tool?
-- Join the discussion and submit proposals under [GitHub Issues / Feature Requests](https://github.com/rickmark/garage-rag/issues).
+- Join the discussion and submit proposals under [GitHub Issues / Feature Requests](https://github.com/lwm-luminx/garage-rag/issues).
 
 ### 3. Security Vulnerability Disclosures
 If you discover a potential security issue or data leakage vulnerability:

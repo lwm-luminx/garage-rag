@@ -1,0 +1,27 @@
+---
+layout: null
+sitemap: false
+---
+# Garage ({{ site.url }})
+
+> Local-first personal Retrieval-Augmented Generation (RAG) pipeline, hybrid full-text/vector knowledge index on PostgreSQL + pgvector, and Model Context Protocol (MCP) 2.0 server with a native macOS companion app.
+
+- Website: {{ site.url }}/
+- Source repository: https://github.com/lwm-luminx/garage-rag
+- Mac App Store: {{ site.app_store_url }}
+- Love Wins Media Open Source directory: https://lwm-luminx.github.io/
+- License: MIT (Love Wins Media, Inc.)
+
+## Key Pages & Documentation
+
+- [Overview & Downloads]({{ '/' | absolute_url }})
+- [Support Center]({{ '/support/' | absolute_url }})
+- [User Guide & CLI Reference]({{ '/support/guide.html' | absolute_url }})
+- [Architecture Guide]({{ '/architecture.html' | absolute_url }})
+- [Database Schema]({{ '/schema.html' | absolute_url }})
+- [Linux CLI Guide]({{ '/linux.html' | absolute_url }})
+- [Troubleshooting]({{ '/support/troubleshooting.html' | absolute_url }})
+- [FAQ]({{ '/support/faq.html' | absolute_url }})
+- [Glossary]({{ '/support/glossary.html' | absolute_url }})
+- [Privacy & Local-First Design]({{ '/privacy.html' | absolute_url }})
+- [Contributing]({{ '/contributing.html' | absolute_url }})
