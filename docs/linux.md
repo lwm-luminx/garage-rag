@@ -41,7 +41,7 @@ pgvector is not a trusted extension, so `postgres` creates it once. Your own rol
 Build the commands from the repository with Cargo, which puts `garage` and `garage-mcp` in `~/.cargo/bin`:
 
 ```bash
-git clone https://github.com/rickmark/garage-rag.git
+git clone https://github.com/lwm-luminx/garage-rag.git
 cargo install --path garage-rag/rust/garage-cli
 garage version
 ```
@@ -82,5 +82,5 @@ The assistant starts `garage-mcp` itself over stdio. To serve several clients fr
 
 <div class="callout callout-info">
   <div class="callout-title">🧭 Going further</div>
-  <p>The <a href="{{ '/support/guide.html#command-line-interface' | relative_url }}">user guide</a> covers every command and setting, and the <a href="{{ '/architecture.html' | relative_url }}">architecture guide</a> explains the pipeline. Something not working on your distribution? <a href="https://github.com/rickmark/garage-rag/issues" target="_blank" rel="noopener">Open an issue</a>, or see <a href="{{ '/contributing.html' | relative_url }}">how to contribute</a> a fix.</p>
+  <p>The <a href="{{ '/support/guide.html#command-line-interface' | relative_url }}">user guide</a> covers every command and setting, and the <a href="{{ '/architecture.html' | relative_url }}">architecture guide</a> explains the pipeline. Something not working on your distribution? <a href="https://github.com/lwm-luminx/garage-rag/issues" target="_blank" rel="noopener">Open an issue</a>, or see <a href="{{ '/contributing.html' | relative_url }}">how to contribute</a> a fix.</p>
 </div>

@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var REPO = 'rickmark/garage-rag';
+  var REPO = 'lwm-luminx/garage-rag';
   var API = 'https://api.github.com/repos/' + REPO + '/releases/latest';
   var RELEASES = 'https://api.github.com/repos/' + REPO + '/releases?per_page=10';
   var INSTALLER = 'GarageInstaller_arm64.pkg';

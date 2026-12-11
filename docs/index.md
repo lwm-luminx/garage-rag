@@ -10,10 +10,10 @@ structured_data:
   applicationCategory: ProductivityApplication
   operatingSystem: macOS 14 or later (Apple silicon); Windows (alpha); Linux (command line)
   url: https://garagerag.app/
-  downloadUrl: https://github.com/rickmark/garage-rag/releases/latest
+  downloadUrl: https://github.com/lwm-luminx/garage-rag/releases/latest
   image: https://garagerag.app/assets/social-card.png
   screenshot: https://garagerag.app/assets/screenshots/mcp-server-light-1x.png
-  license: https://github.com/rickmark/garage-rag
+  license: https://github.com/lwm-luminx/garage-rag
   sameAs:
     - https://apps.apple.com/app/id6811306880
   isAccessibleForFree: true
@@ -33,7 +33,7 @@ structured_data:
   <p>Garage indexes your documents, code, notes and messages on your computer and serves them to your AI assistant over the Model Context Protocol. Garage uploads nothing: your assistant gets only the excerpts it searches for, never the whole collection.</p>
   <div class="hero-actions">
     {% if site.app_store_live %}<a id="hero-app-store" href="{{ site.app_store_url }}" class="app-store-badge app-store-badge-large" target="_blank" rel="noopener"><img src="{{ '/assets/badges/download-on-the-mac-app-store.svg' | relative_url }}" alt="Download on the Mac App Store" width="156" height="40"></a>
-    <a id="download-primary" href="https://github.com/rickmark/garage-rag/releases/latest" class="install-badge install-badge-large-size" data-keep-label><svg class="install-badge-icon" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.8 20.5 7.4v9.2L12 21.2 3.5 16.6V7.4L12 2.8Zm0 0v0M3.5 7.4 12 12l8.5-4.6M12 12v9.2M7.75 5.1l8.5 4.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="install-badge-text"><span class="install-badge-small">Download the </span><span class="install-badge-large">Mac Installer</span></span></a>{% else %}<a id="download-primary" href="https://github.com/rickmark/garage-rag/releases/latest" class="btn btn-primary btn-large"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="btn-label">Download for macOS</span></a>
+    <a id="download-primary" href="https://github.com/lwm-luminx/garage-rag/releases/latest" class="install-badge install-badge-large-size" data-keep-label><svg class="install-badge-icon" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.8 20.5 7.4v9.2L12 21.2 3.5 16.6V7.4L12 2.8Zm0 0v0M3.5 7.4 12 12l8.5-4.6M12 12v9.2M7.75 5.1l8.5 4.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="install-badge-text"><span class="install-badge-small">Download the </span><span class="install-badge-large">Mac Installer</span></span></a>{% else %}<a id="download-primary" href="https://github.com/lwm-luminx/garage-rag/releases/latest" class="btn btn-primary btn-large"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="btn-label">Download for macOS</span></a>
     <a href="{{ '/support/' | relative_url }}" class="btn btn-secondary btn-large">Support Center</a>{% endif %}
   </div>
   {% if site.app_store_live %}<p class="download-meta">Free · Apple Silicon · macOS 14 Sonoma or later</p>{% else %}<p class="download-meta" id="download-meta">Apple Silicon · macOS 14 Sonoma or later · notarized installer</p>{% endif %}
@@ -45,9 +45,9 @@ structured_data:
       <span>Signed and notarized, but not finished. Back up <code>~/Library/Application Support/GarageApp</code> first.</span>
     </div>
     <div class="hero-strip-actions">
-      <a id="download-alpha-pkg" href="https://github.com/rickmark/garage-rag/releases" class="btn btn-secondary">Download</a>
+      <a id="download-alpha-pkg" href="https://github.com/lwm-luminx/garage-rag/releases" class="btn btn-secondary">Download</a>
       {% if site.testflight_url and site.testflight_url != "" %}<a id="download-alpha-testflight" href="{{ '/testflight.html' | relative_url }}" class="btn btn-secondary">TestFlight</a>{% endif %}
-      <a id="download-alpha-notes" href="https://github.com/rickmark/garage-rag/releases" class="btn btn-secondary" target="_blank" rel="noopener">What's New ↗</a>
+      <a id="download-alpha-notes" href="https://github.com/lwm-luminx/garage-rag/releases" class="btn btn-secondary" target="_blank" rel="noopener">What's New ↗</a>
     </div>
   </div>
 </div>
@@ -264,11 +264,11 @@ Garage walks the sources you register, extracts text, decides who wrote each doc
     {% if site.app_store_live %}<p id="download-detail" data-keep-text>Apple Silicon (M1 and later), macOS 14 Sonoma or later. Free on the Mac App Store, or as a signed and notarized <code>.pkg</code> installer from this site.</p>{% else %}<p id="download-detail">Apple Silicon (M1 and later), macOS 14 Sonoma or later. A signed and notarized <code>.pkg</code> installer.</p>{% endif %}
     {% if site.app_store_live %}<div class="hero-actions download-actions">
       <a id="download-app-store" href="{{ site.app_store_url }}" class="app-store-badge" target="_blank" rel="noopener"><img src="{{ '/assets/badges/download-on-the-mac-app-store.svg' | relative_url }}" alt="Download on the Mac App Store" width="156" height="40"></a>
-      <a id="download-pkg" href="https://github.com/rickmark/garage-rag/releases/latest" class="install-badge"><svg class="install-badge-icon" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.8 20.5 7.4v9.2L12 21.2 3.5 16.6V7.4L12 2.8Zm0 0v0M3.5 7.4 12 12l8.5-4.6M12 12v9.2M7.75 5.1l8.5 4.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="install-badge-text"><span class="install-badge-small">Download the </span><span class="install-badge-large">Mac Installer</span></span></a>
+      <a id="download-pkg" href="https://github.com/lwm-luminx/garage-rag/releases/latest" class="install-badge"><svg class="install-badge-icon" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.8 20.5 7.4v9.2L12 21.2 3.5 16.6V7.4L12 2.8Zm0 0v0M3.5 7.4 12 12l8.5-4.6M12 12v9.2M7.75 5.1l8.5 4.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="install-badge-text"><span class="install-badge-small">Download the </span><span class="install-badge-large">Mac Installer</span></span></a>
     </div>
-    <p class="download-more"><a id="download-release" href="https://github.com/rickmark/garage-rag/releases/latest" target="_blank" rel="noopener">All downloads on GitHub ↗</a></p>{% else %}<div class="hero-actions download-actions">
-      <a id="download-pkg" href="https://github.com/rickmark/garage-rag/releases/latest" class="btn btn-primary"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="btn-label">Download installer</span></a>
-      <a id="download-release" href="https://github.com/rickmark/garage-rag/releases/latest" class="btn btn-secondary" target="_blank" rel="noopener">All downloads on GitHub ↗</a>
+    <p class="download-more"><a id="download-release" href="https://github.com/lwm-luminx/garage-rag/releases/latest" target="_blank" rel="noopener">All downloads on GitHub ↗</a></p>{% else %}<div class="hero-actions download-actions">
+      <a id="download-pkg" href="https://github.com/lwm-luminx/garage-rag/releases/latest" class="btn btn-primary"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="btn-label">Download installer</span></a>
+      <a id="download-release" href="https://github.com/lwm-luminx/garage-rag/releases/latest" class="btn btn-secondary" target="_blank" rel="noopener">All downloads on GitHub ↗</a>
       {% if site.testflight_url and site.testflight_url != "" %}<a id="download-testflight" href="{{ '/testflight.html' | relative_url }}" class="btn btn-secondary">App Store beta on TestFlight</a>{% endif %}
     </div>{% endif %}
     {% if site.app_store_live %}<p><small>Get Garage from the <a href="{{ site.app_store_url }}" target="_blank" rel="noopener">Mac App Store</a>, or download the installer from this site. Both versions share one library on your computer, so you can switch between them without re-indexing. The App Store version gets its updates from the App Store instead of the in-app updater.</small></p>{% else %}<p><small>The Mac App Store version is in beta on <a href="{{ '/testflight.html' | relative_url }}">TestFlight</a>. Both versions share one library on your computer, so you can switch between them without re-indexing. The App Store version gets its updates from the App Store instead of the in-app updater.</small></p>{% endif %}
@@ -280,7 +280,7 @@ Garage walks the sources you register, extracts text, decides who wrote each doc
       <li>The first-run assistant picks your folders, an embedding model and the AI clients to connect.</li>
       <li>Ask Claude, or any MCP client, a question about your own files.</li>
     </ol>
-    <p><small>The installer version checks for updates through Sparkle, only after asking you once; the App Store version updates through the App Store. The macOS version runs on Apple Silicon only. The <code>.zip</code> archive is on the <a id="download-release-aside" href="https://github.com/rickmark/garage-rag/releases/latest" target="_blank" rel="noopener">GitHub release page</a>.</small></p>
+    <p><small>The installer version checks for updates through Sparkle, only after asking you once; the App Store version updates through the App Store. The macOS version runs on Apple Silicon only. The <code>.zip</code> archive is on the <a id="download-release-aside" href="https://github.com/lwm-luminx/garage-rag/releases/latest" target="_blank" rel="noopener">GitHub release page</a>.</small></p>
   </div>
 </div>
 
@@ -316,14 +316,14 @@ Garage is free and open source. Everything is in one repository on GitHub: the m
     <span class="card-icon">📦</span>
     <h3>Source and releases</h3>
     <p>Read the code, download every release and pre-release, and follow along as the Windows version comes together.</p>
-    <a href="https://github.com/rickmark/garage-rag" class="card-link" target="_blank" rel="noopener">rickmark/garage-rag ↗</a>
+    <a href="https://github.com/lwm-luminx/garage-rag" class="card-link" target="_blank" rel="noopener">lwm-luminx/garage-rag ↗</a>
   </div>
 
   <div class="card">
     <span class="card-icon">🐛</span>
     <h3>Issues and ideas</h3>
     <p>Report a bug, ask a question or suggest a feature. The app's <strong>Report a Bug</strong> button fills in the details for you.</p>
-    <a href="https://github.com/rickmark/garage-rag/issues" class="card-link" target="_blank" rel="noopener">Open an issue ↗</a>
+    <a href="https://github.com/lwm-luminx/garage-rag/issues" class="card-link" target="_blank" rel="noopener">Open an issue ↗</a>
   </div>
 
   <div class="card">

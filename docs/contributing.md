@@ -8,8 +8,8 @@ description: How to contribute to Garage, the open-source local RAG app and MCP 
   <h1>Contribute to Garage</h1>
   <p>Garage is free and open source under the MIT license. The macOS app, the Rust pipeline, the Windows app and this website all live in one repository on GitHub, and contributions of every size are welcome.</p>
   <div class="hero-actions">
-    <a href="https://github.com/rickmark/garage-rag" class="btn btn-primary btn-large" target="_blank" rel="noopener">rickmark/garage-rag on GitHub ↗</a>
-    <a href="https://github.com/rickmark/garage-rag/issues" class="btn btn-secondary btn-large" target="_blank" rel="noopener">Issues ↗</a>
+    <a href="https://github.com/lwm-luminx/garage-rag" class="btn btn-primary btn-large" target="_blank" rel="noopener">lwm-luminx/garage-rag on GitHub ↗</a>
+    <a href="https://github.com/lwm-luminx/garage-rag/issues" class="btn btn-secondary btn-large" target="_blank" rel="noopener">Issues ↗</a>
   </div>
 </div>
 
@@ -45,23 +45,23 @@ description: How to contribute to Garage, the open-source local RAG app and MCP 
 
 | Folder | What's in it |
 | --- | --- |
-| [`rust/`](https://github.com/rickmark/garage-rag/tree/main/rust) | The pipeline, a Cargo workspace: GarageService (the backend over PostgreSQL), ingestion and the readers, attribution, the embed worker, hybrid search, the MCP server and the `garage` CLI. Runs on macOS, Linux and Windows. |
-| [`macapp/`](https://github.com/rickmark/garage-rag/tree/main/macapp) | The Swift/SwiftUI macOS app, its XPC services and the `garage` / `garage-mcp` launchers. |
-| [`data/sql/`](https://github.com/rickmark/garage-rag/tree/main/data/sql) | The database schema, the source of truth. Migrations are idempotent and re-applied, not tracked. |
-| [`proto/`](https://github.com/rickmark/garage-rag/tree/main/proto) | The gRPC contract between the apps and GarageService. |
-| [`winapp/`](https://github.com/rickmark/garage-rag/tree/main/winapp) | The Windows app (.NET 10, WinUI 3) and its installers. |
-| [`ext/`](https://github.com/rickmark/garage-rag/tree/main/ext) | From-source builds of PostgreSQL, pgvector, llama.cpp, Tesseract and the rest. |
-| [`docs/`](https://github.com/rickmark/garage-rag/tree/main/docs) | This website. |
-| [`docs/plans/`](https://github.com/rickmark/garage-rag/tree/main/docs/plans) | Engineering plans and design notes, published as the [plans page]({{ '/plans/' | relative_url }}). |
+| [`rust/`](https://github.com/lwm-luminx/garage-rag/tree/main/rust) | The pipeline, a Cargo workspace: GarageService (the backend over PostgreSQL), ingestion and the readers, attribution, the embed worker, hybrid search, the MCP server and the `garage` CLI. Runs on macOS, Linux and Windows. |
+| [`macapp/`](https://github.com/lwm-luminx/garage-rag/tree/main/macapp) | The Swift/SwiftUI macOS app, its XPC services and the `garage` / `garage-mcp` launchers. |
+| [`data/sql/`](https://github.com/lwm-luminx/garage-rag/tree/main/data/sql) | The database schema, the source of truth. Migrations are idempotent and re-applied, not tracked. |
+| [`proto/`](https://github.com/lwm-luminx/garage-rag/tree/main/proto) | The gRPC contract between the apps and GarageService. |
+| [`winapp/`](https://github.com/lwm-luminx/garage-rag/tree/main/winapp) | The Windows app (.NET 10, WinUI 3) and its installers. |
+| [`ext/`](https://github.com/lwm-luminx/garage-rag/tree/main/ext) | From-source builds of PostgreSQL, pgvector, llama.cpp, Tesseract and the rest. |
+| [`docs/`](https://github.com/lwm-luminx/garage-rag/tree/main/docs) | This website. |
+| [`docs/plans/`](https://github.com/lwm-luminx/garage-rag/tree/main/docs/plans) | Engineering plans and design notes, published as the [plans page]({{ '/plans/' | relative_url }}). |
 
-The [architecture guide]({{ '/architecture.html' | relative_url }}) walks through the pipeline, and the repository's [`CLAUDE.md`](https://github.com/rickmark/garage-rag/blob/main/CLAUDE.md) is the detailed map for anyone, human or coding agent, working in the code.
+The [architecture guide]({{ '/architecture.html' | relative_url }}) walks through the pipeline, and the repository's [`CLAUDE.md`](https://github.com/lwm-luminx/garage-rag/blob/main/CLAUDE.md) is the detailed map for anyone, human or coding agent, working in the code.
 
 ## Set up for Rust work
 
 Most changes touch only the Rust workspace, and that needs no Bazel, Xcode or macOS: a Rust toolchain from [rustup](https://rustup.rs/) (it reads `rust/rust-toolchain.toml`), `protoc`, and the libgit2, SQLite and, off macOS, Tesseract development packages (`brew install libgit2 protobuf` on macOS; `apt install protobuf-compiler libgit2-dev libsqlite3-dev libtesseract-dev tesseract-ocr-eng pkg-config` on Debian and Ubuntu).
 
 ```bash
-git clone https://github.com/rickmark/garage-rag.git
+git clone https://github.com/lwm-luminx/garage-rag.git
 cd garage-rag/rust
 cargo test --workspace --features garage-plugin/grpc     # most tests need no database
 ```
@@ -85,7 +85,7 @@ aspect test //...           # every test
 aspect gazelle              # regenerate BUILD files after editing proto/
 ```
 
-The macOS app needs macOS with Xcode. Windows builds PostgreSQL with its own MSVC build and the Rust libraries with Cargo, in [`.github/workflows/windows.yaml`](https://github.com/rickmark/garage-rag/blob/main/.github/workflows/windows.yaml), which is the place to start for Windows work.
+The macOS app needs macOS with Xcode. Windows builds PostgreSQL with its own MSVC build and the Rust libraries with Cargo, in [`.github/workflows/windows.yaml`](https://github.com/lwm-luminx/garage-rag/blob/main/.github/workflows/windows.yaml), which is the place to start for Windows work.
 
 ## Ground rules
 
@@ -101,9 +101,9 @@ The macOS app needs macOS with Xcode. Windows builds PostgreSQL with its own MSV
 3. Open a pull request against `main` that says what changed and why. CI runs the Rust suite on Linux (with PostgreSQL), format and lint checks, a Swift syntax check and, for build changes, the full macOS and Windows builds.
 4. Be ready for a round of review. Small, focused pull requests get merged fastest.
 
-By contributing, you agree that your contribution is licensed under the project's [MIT license](https://github.com/rickmark/garage-rag/blob/main/LICENSE).
+By contributing, you agree that your contribution is licensed under the project's [MIT license](https://github.com/lwm-luminx/garage-rag/blob/main/LICENSE).
 
 <div class="callout callout-info">
   <div class="callout-title">💬 Questions?</div>
-  <p>Not sure where to start, or whether an idea fits? <a href="https://github.com/rickmark/garage-rag/issues/new" target="_blank" rel="noopener">Open an issue</a> and ask. Garage is maintained by <a href="{{ '/about.html' | relative_url }}">Rick Mark-Penwell</a>, and you can support the work on <a href="https://www.patreon.com/rickmark" target="_blank" rel="noopener">Patreon</a>.</p>
+  <p>Not sure where to start, or whether an idea fits? <a href="https://github.com/lwm-luminx/garage-rag/issues/new" target="_blank" rel="noopener">Open an issue</a> and ask. Garage is maintained by <a href="{{ '/about.html' | relative_url }}">Rick Mark-Penwell</a>, and you can support the work on <a href="https://www.patreon.com/rickmark" target="_blank" rel="noopener">Patreon</a>.</p>
 </div>
