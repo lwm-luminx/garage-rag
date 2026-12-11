@@ -1,7 +1,7 @@
 ---
 layout: default
 title: Garage Server
-description: Run the database and the MCP service in a small background app of their own, so an assistant can reach Garage without opening Garage's window app, and quitting the window app no longer stops search.
+description: Run the database, search, MCP and the menu bar's quick search in a small background app of their own, which opens Garage's window app only for generation and for its pages.
 date: 2026-12-11
 status: Proposed
 status_kind: proposed
@@ -32,7 +32,9 @@ That couples two things that should be apart:
 
 Ship a second, faceless app inside Garage.app: **Garage Server**
 (`Contents/Library/LoginItems/Garage Server.app`, `LSUIElement`, sandboxed, in the App Group). It owns
-what a search needs, and nothing else:
+what a search needs and the menu bar item, so day-to-day searching never needs the window app (Rick,
+2026-12-11: the applet "could also provide the search in the menu bar and only launch garage when it
+wants inference"):
 
 | Piece | Today | With Garage Server |
 | --- | --- | --- |
@@ -41,12 +43,26 @@ what a search needs, and nothing else:
 | Query embeddings (`llama_xpc`) | LlamaXPCService, in Garage.app's bundle | Garage Server, `LlamaEngine` in process, serving `s/llama` |
 | MCP over HTTP (`127.0.0.1:8787`, opt-in) | GarageMCPServerService | Garage Server, when switched on |
 | MCP over stdio | `garage-mcp` helper | unchanged: the helper, which now opens Garage Server |
+| Menu bar item, quick search, status | Garage.app's `MenuBarExtra` | Garage Server, with "Open Garage…" to bring up the window app |
+| Generation: Ask, `rag_ask`/`rag_generate`/`rag_agent`, facts | LlamaXPCService in Garage.app | unchanged: the server opens Garage.app hidden when one is asked for |
 | Garage Door tunnel (store build) | the app | Garage Server, so a phone reaches Garage with the window app closed |
 | Ingest, scan, backfill, facts, scheduler, all UI | Garage.app | unchanged: Garage.app |
 
 - **Launchers.** `AppDatabase.prepare` opens Garage Server (hidden, no `--background` needed: it has no
   window) instead of Garage.app. `garage quit` quits the window app only; `garage server stop` stops the
   server.
+- **Inference opens Garage.app.** Searching needs only a query embedding, which the server makes
+  itself with the small default embedding model. Generation needs the inference models, which stay in
+  Garage.app's LlamaXPCService. When the menu bar's Ask or an MCP generation tool needs one and the
+  window app is not running, the server opens it with `--background` (no window, no Dock icon, PR 396)
+  and waits for its llama socket, as the launchers wait for the database today. The app quits itself
+  again once it has been idle with no window open (default 10 minutes), so an occasional question does
+  not leave the models in memory.
+- **One menu bar item.** Garage.app drops its `MenuBarExtra`; while its window is open it is a regular
+  Dock app, and with the window closed it quits (or idles out, when the server opened it for
+  generation). The server's menu carries what the app's menu carried: quick search, Ask, status,
+  "Open Garage…", the pipeline's progress (read from the server's view of the corpus), and
+  "Quit Garage Server".
 - **Garage.app becomes a client of the server.** At launch it opens Garage Server if it is not running,
   then waits for the database socket as the launchers do. `PostgresService` keeps its status, migrations
   and the Database page, but starts and stops the cluster by asking the server (an XPC call over the App
@@ -58,9 +74,14 @@ what a search needs, and nothing else:
 - **Starting at login** is a choice on the Status page ("Keep Garage Server running"), through
   `SMAppService.loginItem(identifier:)`. Off by default: the server starts on demand when an assistant
   or the app needs it.
-- **Quitting.** Quit Garage leaves the server serving. The menu bar menu gets "Stop Garage Server" (and
-  the server stops on its own after a configurable idle time with no clients, default 30 minutes, so a
-  one-off search does not leave Postgres up all day).
+- **Quitting.** Quit Garage closes the window app and leaves the server and its menu bar item. "Quit
+  Garage Server" in the menu stops everything. Should the server also stop on its own after a time with
+  no clients (for people who turn the menu bar item off)? Proposed: only when "Show in menu bar" is off,
+  after 30 minutes.
+- **Automatic updates** (scan, ingest, embed) stay Garage.app's, since only it can read the granted
+  folders. With the window app closed they would not run, so the server opens Garage.app in the
+  background when an update falls due (its `NSBackgroundActivityScheduler`, PR 396, moves to the
+  server) and the app quits again when the run ends.
 
 ## Why a login-item app rather than a launch agent
 
@@ -77,11 +98,11 @@ accepts an agent later, the server's code does not change, only how it is starte
   cluster over cleanly: Garage.app stops its own postmaster (by pid file, as Reset Database does) before
   it opens the server. `8913c92`'s "count only our own server as ready" check carries over to the server.
 - **Model memory.** The server keeps the default embedding model loaded for query embeddings; the app's
-  LlamaXPCService still loads distillation and chat models. Both may hold a model at once while the app
-  runs. The app could instead ask the server to embed (one copy), at the cost of an extra hop.
-- **`rag_ask` / chat.** These need the inference model, which lives in the app today. Either the server
-  loads it on demand (more memory in a faceless process) or the MCP tools answer "open Garage to chat"
-  while the app is closed. Recommended: load on demand, unload after idle.
+  LlamaXPCService loads distillation and chat models when the server opens it for generation. The app's
+  backfill could ask the server to embed (one copy of the embedding model), at the cost of an extra hop.
+- **Generation latency.** The first Ask after a while pays for opening Garage.app and loading the
+  model (seconds). The menu bar shows "Starting Garage…" meanwhile; an MCP client's generation tool
+  waits, within `GarageMCPService.generationTimeout`.
 - **Updates.** Sparkle replaces Garage.app while the server may be running from inside it. The updater
   stops the server first and the new app reopens it.
 - **Windows** already runs its services as separate processes (`Garage.Services.exe`); this brings the Mac
@@ -94,7 +115,11 @@ accepts an agent later, the server's code does not change, only how it is starte
 2. Move Postgres start/stop into the server; Garage.app and the launchers open it and wait for the socket.
 3. Move GarageService and the query-embedding llama engine into the server; drop GarageXPCService's
    server role (it keeps the operations the app needs in process).
-4. Move the HTTP MCP listener and, in the store build, the Garage Door tunnel.
-5. Idle stop, "Stop Garage Server", and the login-item switch.
+4. Move the menu bar item and quick search into the server; Ask and the generation tools open
+   Garage.app for inference; Garage.app drops its menu bar item and quits when idle with no window.
+5. Move the HTTP MCP listener, the automatic-updates scheduler and, in the store build, the Garage Door
+   tunnel.
+6. "Quit Garage Server", the login-item switch and the idle stop.
 
-Each step ships on its own; after step 2 the reported problem is gone.
+Each step ships on its own; after step 2 the reported problem is gone, and after step 4 everyday
+searching never opens the window app.
