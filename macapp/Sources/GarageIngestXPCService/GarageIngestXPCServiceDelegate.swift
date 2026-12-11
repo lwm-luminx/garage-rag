@@ -81,7 +81,8 @@ final class GarageIngestActiveConnections: @unchecked Sendable {
 /// GarageService at the address and with the per-launch token the app configured. It links no Python.
 final class GarageIngestXPCServiceDelegate: GarageXPCServiceBase, GarageIngestXPCServiceProtocol {
     private let engine = IngestEngine.shared
-    private static let workerQueue = DispatchQueue(label: "me.rickmark.garage.ingest.worker", qos: .userInitiated)
+    /// Utility by default; each run is submitted at the QoS its request asks for (`IngestOptions.background`).
+    private static let workerQueue = DispatchQueue(label: "me.rickmark.garage.ingest.worker", qos: .utility)
 
     /// Set by `cancelIngest`; the Rust loop asks it before each file and between sources.
     private let cancelLock = NSLock()
@@ -234,6 +235,7 @@ final class GarageIngestXPCServiceDelegate: GarageXPCServiceBase, GarageIngestXP
         grpcToken: String?,
         databaseUrl: String?,
         contactNames: [[String]]?,
+        background: Bool = false,
         successPrefix: String,
         with reply: @escaping (Bool, String?) -> Void
     ) {
@@ -242,7 +244,7 @@ final class GarageIngestXPCServiceDelegate: GarageXPCServiceBase, GarageIngestXP
         if let requester = requester {
             GarageIngestActiveConnections.shared.add(requester)
         }
-        Self.workerQueue.async { [self] in
+        Self.workerQueue.async(qos: GarageWorkPriority.qos(background: background), flags: .enforceQoS) { [self] in
             let startTime = CFAbsoluteTimeGetCurrent()
             logger.info("Starting ingest synchronously on worker queue for source: '\(source, privacy: .public)'")
             GarageIngestActiveConnections.shared.activeIngestSource = source
@@ -253,7 +255,7 @@ final class GarageIngestXPCServiceDelegate: GarageXPCServiceBase, GarageIngestXP
                 }
             }
             let activity = ProcessInfo.processInfo.beginActivity(
-                options: [.userInitiated, .idleSystemSleepDisabled, .suddenTerminationDisabled, .automaticTerminationDisabled],
+                options: GarageWorkPriority.activityOptions(background: background),
                 reason: "Garage document ingestion for \(source)"
             )
             defer {
@@ -383,6 +385,7 @@ final class GarageIngestXPCServiceDelegate: GarageXPCServiceBase, GarageIngestXP
             grpcToken: options.grpcToken,
             databaseUrl: options.databaseUrl,
             contactNames: options.contactNames,
+            background: options.background,
             successPrefix: "Ingestion completed successfully for",
             with: reply
         )

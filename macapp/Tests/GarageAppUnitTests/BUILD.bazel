@@ -12,6 +12,7 @@ swift_library(
     module_name = "GarageAppUnitTests",
     visibility = ["//visibility:public"],
     deps = [
+        "//macapp/Sources/EmbedClient",
         "//macapp/Sources/GarageApp:GarageApp_lib",
         "//macapp/Sources/GarageAppExtensionKit",
         "//macapp/Sources/GarageIngestXPCService:GarageIngestXPCServiceCore",

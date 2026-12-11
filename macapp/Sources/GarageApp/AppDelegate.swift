@@ -15,6 +15,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var _appState: AppState?
     private var isTerminating = false
     private var quitObserver: NSObjectProtocol?
+    /// `DockPresence`'s window observers.
+    private var dockObservers: [NSObjectProtocol] = []
     /// The App Store build's `TipJar.finishTransactionUpdates()`, held for the life of the process.
     private var tipTransactions: Task<Void, Never>?
 
@@ -52,10 +54,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// The `garage` / `garage-mcp` launchers open the app with `--background` when its
-    /// database is not running: start the services, keep to the menu bar, and close
-    /// the window SwiftUI opens at launch (the Dock icon or menu bar item reopens it).
+    /// database is not running: start the services, keep to the menu bar with no Dock icon, and
+    /// close the window SwiftUI opens at launch (the menu bar item reopens it).
     func applicationDidFinishLaunching(_ notification: Notification) {
         applyAppearanceArgument()
+        dockObservers = DockPresence.observeMainWindows()
 
         if AppVersionInfo.Distribution.current == .appStore {
             tipTransactions = TipJar.finishTransactionUpdates()
@@ -71,11 +74,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         guard CommandLine.arguments.contains(GarageAppLaunch.backgroundArgument) else { return }
+        // Before the window closes, so no Dock icon flashes up for an assistant's search.
+        NSApp.setActivationPolicy(.accessory)
         Task { @MainActor [weak self] in
             self?.appState?.launch()
-            for window in NSApp.windows where window.title == "Garage" {
+            for window in NSApp.windows where DockPresence.isMainWindow(window) {
                 window.close()
             }
+            DockPresence.update()
         }
     }
 

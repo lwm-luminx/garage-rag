@@ -1,4 +1,5 @@
 import Foundation
+import GarageXPCKit
 import IngestClient
 import OSLog
 
@@ -89,6 +90,9 @@ final class IngestService: ObservableObject {
     let postgres: PostgresService?
     private let maxLogLines = 4000
     private var activeActivity: NSObjectProtocol? = nil
+    /// Set by `AppState` while automatic updates run: their ingests go to the helper as background
+    /// work (`IngestOptions.background`), at utility QoS and without keeping the Mac awake.
+    var prefersBackgroundPriority = false
     private var seenLogKeys: Set<String> = []
     private var seenLogKeyQueue: [String] = []
     private let maxSeenKeys = 2000
@@ -297,7 +301,7 @@ final class IngestService: ObservableObject {
     ) async -> IngestResult {
         let commandLabel = "Ingest (XPC)"
 
-        let prep = await MainActor.run { () -> (shouldProceed: Bool, errorResult: IngestResult?, runStartDate: Date, targetMode: IngestExecutionMode, dbURL: String?, lmToken: String?) in
+        let prep = await MainActor.run { () -> (shouldProceed: Bool, errorResult: IngestResult?, runStartDate: Date, targetMode: IngestExecutionMode, dbURL: String?, lmToken: String?, background: Bool) in
             let targetMode = mode ?? self.executionMode
 
             guard !self.isRunning else {
@@ -306,7 +310,7 @@ final class IngestService: ObservableObject {
                 let line = LogLine(stream: .stderr, text: msg, source: commandLabel)
                 self.appendLog(line)
                 self.lastError = msg
-                return (false, IngestResult(succeeded: false, message: msg), Date(), targetMode, nil, nil)
+                return (false, IngestResult(succeeded: false, message: msg), Date(), targetMode, nil, nil, false)
             }
 
             self.isRunning = true
@@ -317,8 +321,9 @@ final class IngestService: ObservableObject {
             self.lastError = nil
             self.lastSuccess = nil
 
+            let background = self.prefersBackgroundPriority
             let activity = ProcessInfo.processInfo.beginActivity(
-                options: [.userInitiated, .idleSystemSleepDisabled, .suddenTerminationDisabled, .automaticTerminationDisabled],
+                options: GarageWorkPriority.activityOptions(background: background),
                 reason: "Garage document ingestion for \(slug) (\(targetMode.shortTitle))"
             )
             self.activeActivity = activity
@@ -341,7 +346,7 @@ final class IngestService: ObservableObject {
                 effectiveLMStudioToken = lmToken
             }
 
-            return (true, nil, runStartDate, targetMode, effectiveDatabaseURL, effectiveLMStudioToken)
+            return (true, nil, runStartDate, targetMode, effectiveDatabaseURL, effectiveLMStudioToken, background)
         }
 
         guard prep.shouldProceed else {
@@ -412,7 +417,8 @@ final class IngestService: ObservableObject {
             databaseUrl: prep.dbURL,
             lmStudioApiToken: prep.lmToken,
             grpcToken: GarageGRPCAuth.token,
-            contactNames: contactNames.isEmpty ? nil : contactNames
+            contactNames: contactNames.isEmpty ? nil : contactNames,
+            background: prep.background
         )
 
         if let dbURL = prep.dbURL {

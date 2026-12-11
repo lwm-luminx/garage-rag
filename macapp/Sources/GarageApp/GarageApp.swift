@@ -76,6 +76,7 @@ struct GarageApp: App {
     /// Menu commands fire with no window context, so surface the main window
     /// before asking `ContentView` to put a sheet on it.
     private func showDialog(_ notification: Notification.Name) {
+        DockPresence.showInDock()
         NSApp.activate(ignoringOtherApps: true)
         for window in NSApp.windows where window.title == "Garage" {
             window.makeKeyAndOrderFront(nil)
@@ -93,6 +94,7 @@ struct GarageApp: App {
     @MainActor
     static func presentFirstRun(appState: AppState, openWindow: OpenWindowAction) {
         openWindow(id: mainWindowID)
+        DockPresence.showInDock()
         NSApp.activate(ignoringOtherApps: true)
         for window in NSApp.windows where window.title == "Garage" {
             window.makeKeyAndOrderFront(nil)
