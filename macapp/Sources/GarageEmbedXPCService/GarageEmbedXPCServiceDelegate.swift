@@ -22,7 +22,9 @@ private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "me.rickm
 /// models read the image files the user granted, which only the app can read.
 final class GarageEmbedXPCServiceDelegate: GarageXPCServiceBase, GarageEmbedXPCServiceProtocol {
     /// A backfill runs for minutes; keep it off the XPC listener thread. One at a time.
-    private static let workerQueue = DispatchQueue(label: "me.rickmark.garage.embed.worker", qos: .userInitiated)
+    /// Utility by default: a backfill is submitted at the QoS its request asks for
+    /// (`EmbedBackfillRequest.background`), a test embed at user-initiated.
+    private static let workerQueue = DispatchQueue(label: "me.rickmark.garage.embed.worker", qos: .utility)
 
     private let runLock = NSLock()
     private var isBackfilling = false
@@ -107,7 +109,7 @@ final class GarageEmbedXPCServiceDelegate: GarageXPCServiceBase, GarageEmbedXPCS
             (provider, modelRef) = ("llama_xpc", target)
         }
         logger.info("embedTexts requested (\(sample.count, privacy: .public) text(s), \(provider, privacy: .public):\(modelRef, privacy: .public))")
-        Self.workerQueue.async {
+        Self.workerQueue.async(qos: GarageWorkPriority.qos(background: false)) {
             switch GarageEmbedWorker.embedTexts(provider: provider, modelRef: modelRef, texts: sample, host: GarageEmbedWorkerHost()) {
             case .success(let vectors):
                 reply(true, "Embedded \(sample.count) text(s) with provider '\(provider)' and model '\(modelRef)' successfully. Generated \(vectors.count) vector(s) of dimension \(vectors.first?.count ?? 0).")
@@ -171,7 +173,13 @@ final class GarageEmbedXPCServiceDelegate: GarageXPCServiceBase, GarageEmbedXPCS
             isCancelled: { [weak self] in self?.isCancelRequested ?? true }
         )
         logger.info("Backfill requested (model: \(request.model ?? "every model", privacy: .public))")
-        Self.workerQueue.async { [self] in
+        let background = request.background
+        Self.workerQueue.async(qos: GarageWorkPriority.qos(background: background), flags: .enforceQoS) { [self] in
+            let activity = ProcessInfo.processInfo.beginActivity(
+                options: GarageWorkPriority.activityOptions(background: background),
+                reason: "Garage embedding backfill"
+            )
+            defer { ProcessInfo.processInfo.endActivity(activity) }
             let result = GarageEmbedWorker.backfill(workerRequest, host: host)
             runLock.lock()
             isBackfilling = false

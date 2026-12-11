@@ -174,7 +174,12 @@ final class AppState: ObservableObject {
     /// services are already stopped, and the Postgres pid file and XPC service names belong to the new
     /// instance, so quitting must not run the usual shutdown (which stops both by pid file and name).
     private(set) var hasHandedOffToRelaunch = false
-    private var scheduledMaintenanceTask: Task<Void, Never>?
+    /// Runs automatic updates every `scheduledMaintenanceInterval`, when macOS judges it a good time
+    /// (`configureScheduledMaintenance`).
+    private var maintenanceScheduler: NSBackgroundActivityScheduler?
+    /// True while automatic updates run (the interval's run, or the one at launch): their ingest and
+    /// backfill go to the helpers as background work (`GarageWorkPriority`).
+    private(set) var isRunningAutomaticUpdates = false
     private var pendingMaintenanceTask: Task<Void, Never>?
     /// `startBackend`'s hand-over of the database URL and the backend's address to the helpers,
     /// which the launch run of automatic updates waits for: until the ingest and embed helpers
@@ -590,8 +595,8 @@ final class AppState: ObservableObject {
     func terminateImmediately() {
         guard !hasTerminated, !hasHandedOffToRelaunch else { return }
         hasTerminated = true
-        scheduledMaintenanceTask?.cancel()
-        scheduledMaintenanceTask = nil
+        maintenanceScheduler?.invalidate()
+        maintenanceScheduler = nil
         pendingMaintenanceTask?.cancel()
         pendingMaintenanceTask = nil
         queuedSourceScanTask?.cancel()
@@ -616,8 +621,8 @@ final class AppState: ObservableObject {
         isResettingDatabase = true
         lastCommandOutput = "Stopping Garage's services…"
 
-        scheduledMaintenanceTask?.cancel()
-        scheduledMaintenanceTask = nil
+        maintenanceScheduler?.invalidate()
+        maintenanceScheduler = nil
         pendingMaintenanceTask?.cancel()
         pendingMaintenanceTask = nil
         queuedSourceScanTask?.cancel()
@@ -1215,6 +1220,7 @@ final class AppState: ObservableObject {
     @discardableResult
     func runBackfill(model: String? = nil) async -> Bool {
         let grpc = self.grpc
+        let background = isRunningAutomaticUpdates
         let embed = EmbedClient()
         backfillProgress = nil
         let result = await backfill.run { runner in
@@ -1237,7 +1243,7 @@ final class AppState: ObservableObject {
             }
             do {
                 _ = try await withTaskCancellationHandler {
-                    try await embed.backfill(EmbedBackfillRequest(model: model)) { continuation.yield($0) }
+                    try await embed.backfill(EmbedBackfillRequest(model: model, background: background)) { continuation.yield($0) }
                 } onCancel: {
                     Task { try? await embed.cancelBackfill() }
                 }
@@ -1411,24 +1417,42 @@ final class AppState: ObservableObject {
         return DocumentDetailItem(response: response)
     }
 
+    /// Automatic updates go through `NSBackgroundActivityScheduler` rather than a timer of our own, so
+    /// macOS picks the moment within the tolerance: it holds the run while the Mac is on battery, hot,
+    /// or busy with what the user is doing, and runs it at utility QoS. A run it would rather not
+    /// start now (`shouldDefer`, Low Power Mode, a hot Mac) is deferred and asked for again later.
     private func configureScheduledMaintenance() {
-        scheduledMaintenanceTask?.cancel()
-        scheduledMaintenanceTask = nil
+        maintenanceScheduler?.invalidate()
+        maintenanceScheduler = nil
 
         guard hasLaunched, scheduledMaintenanceEnabled else { return }
 
-        let interval = UInt64(scheduledMaintenanceInterval * 1_000_000_000)
-        scheduledMaintenanceTask = Task { [weak self] in
-            while !Task.isCancelled {
-                do {
-                    try await Task.sleep(nanoseconds: interval)
-                } catch {
-                    return
-                }
-                guard !Task.isCancelled else { return }
-                await self?.runScheduledMaintenance()
+        let scheduler = NSBackgroundActivityScheduler(identifier: Self.automaticUpdatesActivityIdentifier)
+        scheduler.repeats = true
+        scheduler.interval = scheduledMaintenanceInterval
+        scheduler.tolerance = Self.automaticUpdatesTolerance(for: scheduledMaintenanceInterval)
+        scheduler.qualityOfService = .utility
+        let handle = SchedulerHandle(scheduler)
+        scheduler.schedule { [weak self] completion in
+            let done = SchedulerCompletion(completion)
+            if handle.shouldDefer || GarageWorkPriority.shouldPostponeAutomaticWork() {
+                done.call(.deferred)
+                return
+            }
+            Task { @MainActor in
+                await self?.runScheduledMaintenance(background: true)
+                done.call(.finished)
             }
         }
+        maintenanceScheduler = scheduler
+    }
+
+    nonisolated static let automaticUpdatesActivityIdentifier = "me.rickmark.garage-rag.automatic-updates"
+
+    /// How far macOS may move a run from its due time: a quarter of the interval, between a minute
+    /// and an hour.
+    nonisolated static func automaticUpdatesTolerance(for interval: TimeInterval) -> TimeInterval {
+        min(max(interval / 4, 60), 60 * 60)
     }
 
     var isIngesting: Bool {
@@ -1641,7 +1665,7 @@ final class AppState: ObservableObject {
     /// A quarter second each: a minute for a cancelled scan or ingest to reach its next progress step.
     static let removalWaitLooks = 240
 
-    private func runScheduledMaintenance() async {
+    private func runScheduledMaintenance(background: Bool = false) async {
         // The assistant registers sources and then models, one operation at a time. A scan
         // started by the first source added would hold `runOperation` for as long as it
         // takes to walk the folder, and every later add would fail with "A garage command is
@@ -1656,7 +1680,13 @@ final class AppState: ObservableObject {
         guard postgres.status == .running, !isScanning, !ingestService.isRunning, !backfill.isRunning,
               !isMaintenanceRunning else { return }
         isMaintenanceRunning = true
-        defer { isMaintenanceRunning = false }
+        isRunningAutomaticUpdates = background
+        ingestService.prefersBackgroundPriority = background
+        defer {
+            isMaintenanceRunning = false
+            isRunningAutomaticUpdates = false
+            ingestService.prefersBackgroundPriority = false
+        }
         await runPipeline(gleansFacts: false)
     }
 
@@ -1702,19 +1732,27 @@ final class AppState: ObservableObject {
         guard maintenanceAtLaunchPending, postgres.status == .running else { return }
         maintenanceAtLaunchPending = false
         guard scheduledMaintenanceEnabled, maintenanceRunsAtLaunch else { return }
+        // Opened by `garage` or `garage-mcp` (an assistant starting a session) to answer a search:
+        // serve it, and leave the updates to their interval rather than walking every source now.
+        guard !Self.isBackgroundLaunch(GarageAppLaunch.arguments) else { return }
         let configured = helperConfigurationTask
         Task { [weak self] in
             await configured?.value
             guard let self, self.postgres.status == .running, self.grpc.status == .running else { return }
-            self.scheduleDebouncedMaintenanceTrigger()
+            self.scheduleDebouncedMaintenanceTrigger(background: true)
         }
+    }
+
+    /// Whether the `garage` / `garage-mcp` launchers opened this instance (`--background`).
+    nonisolated static func isBackgroundLaunch(_ arguments: [String]) -> Bool {
+        arguments.contains(GarageAppLaunch.backgroundArgument)
     }
 
     /// Kicks off ingest + embedding backfill for all sources when the user has enabled
     /// automatic maintenance, e.g. right after a new source or model is registered.
-    func triggerMaintenanceIfEnabled() async {
+    func triggerMaintenanceIfEnabled(background: Bool = false) async {
         guard scheduledMaintenanceEnabled else { return }
-        await runScheduledMaintenance()
+        await runScheduledMaintenance(background: background)
     }
 
     /// Runs the maintenance the setup assistant held back (see `runScheduledMaintenance`), once
@@ -1729,12 +1767,12 @@ final class AppState: ObservableObject {
     /// register-model calls (e.g. "Add All") coalesces into a single run that
     /// starts once the burst settles, rather than each add racing `runOperation`'s
     /// `commandInProgress` guard against the scan/ingest the previous add kicked off.
-    private func scheduleDebouncedMaintenanceTrigger() {
+    private func scheduleDebouncedMaintenanceTrigger(background: Bool = false) {
         pendingMaintenanceTask?.cancel()
         pendingMaintenanceTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             guard !Task.isCancelled else { return }
-            await self?.triggerMaintenanceIfEnabled()
+            await self?.triggerMaintenanceIfEnabled(background: background)
         }
     }
 
@@ -2035,5 +2073,33 @@ final class AppState: ObservableObject {
         case .stopped: .secondary
         case .failed: .red
         }
+    }
+}
+
+/// The scheduler, as its own block sees it: weakly, so the block does not keep it alive.
+private final class SchedulerHandle: @unchecked Sendable {
+    private weak var scheduler: NSBackgroundActivityScheduler?
+
+    init(_ scheduler: NSBackgroundActivityScheduler) {
+        self.scheduler = scheduler
+    }
+
+    /// Whether macOS would rather the run waited (battery, heat, a busy user).
+    var shouldDefer: Bool {
+        scheduler?.shouldDefer ?? false
+    }
+}
+
+/// `NSBackgroundActivityScheduler`'s completion handler, carried into the main-actor task that runs
+/// the update. The scheduler calls its block on a queue of its own and takes the call from any thread.
+private final class SchedulerCompletion: @unchecked Sendable {
+    private let handler: NSBackgroundActivityScheduler.CompletionHandler
+
+    init(_ handler: @escaping NSBackgroundActivityScheduler.CompletionHandler) {
+        self.handler = handler
+    }
+
+    func call(_ result: NSBackgroundActivityScheduler.Result) {
+        handler(result)
     }
 }

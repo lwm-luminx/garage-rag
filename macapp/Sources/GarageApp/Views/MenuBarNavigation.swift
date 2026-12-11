@@ -29,8 +29,11 @@ enum MenuBarNavigation {
     /// window already existed, which decides whether a follow-up notification can be posted at once.
     @discardableResult
     static func openMainWindow(openWindow: OpenWindowAction) -> Bool {
+        // An accessory app (no Dock icon: a background launch, or the window was closed) cannot
+        // bring a window in front of other apps' until it is a regular one again.
+        DockPresence.showInDock()
         NSApp.activate(ignoringOtherApps: true)
-        let windows = NSApp.windows.filter { $0.title == "Garage" }
+        let windows = NSApp.windows.filter { DockPresence.isMainWindow($0) }
         if windows.isEmpty {
             openWindow(id: GarageApp.mainWindowID)
             return false

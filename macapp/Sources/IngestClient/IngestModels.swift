@@ -115,6 +115,9 @@ public struct IngestOptions: Codable, Sendable, Equatable {
     /// `[handle, name]` pairs from the user's Contacts, read by the app (which holds the Contacts
     /// permission) so the ingest can name authors known only by a phone number or email address.
     public let contactNames: [[String]]?
+    /// True for work nobody is waiting on (automatic updates): the ingest helper then runs it at
+    /// utility QoS and lets the Mac sleep, rather than at user-initiated QoS on the performance cores.
+    public let background: Bool
 
     public init(
         includeCode: Bool = false,
@@ -125,7 +128,8 @@ public struct IngestOptions: Codable, Sendable, Equatable {
         databaseUrl: String? = nil,
         lmStudioApiToken: String? = nil,
         grpcToken: String? = nil,
-        contactNames: [[String]]? = nil
+        contactNames: [[String]]? = nil,
+        background: Bool = false
     ) {
         self.includeCode = includeCode
         self.limit = limit
@@ -136,6 +140,7 @@ public struct IngestOptions: Codable, Sendable, Equatable {
         self.lmStudioApiToken = lmStudioApiToken
         self.grpcToken = grpcToken
         self.contactNames = contactNames
+        self.background = background
     }
 
     public static let `default` = IngestOptions()
@@ -150,6 +155,7 @@ public struct IngestOptions: Codable, Sendable, Equatable {
         case lmStudioApiToken = "lmstudio_api_token"
         case grpcToken = "grpc_token"
         case contactNames = "contact_names"
+        case background
     }
 
     public init(from decoder: Decoder) throws {
@@ -163,6 +169,7 @@ public struct IngestOptions: Codable, Sendable, Equatable {
         self.lmStudioApiToken = try container.decodeIfPresent(String.self, forKey: .lmStudioApiToken)
         self.grpcToken = try container.decodeIfPresent(String.self, forKey: .grpcToken)
         self.contactNames = try container.decodeIfPresent([[String]].self, forKey: .contactNames)
+        self.background = try container.decodeIfPresent(Bool.self, forKey: .background) ?? false
     }
 }
 

@@ -6,12 +6,16 @@ public struct EmbedBackfillRequest: Codable, Sendable, Equatable {
     public var batchSize: Int?
     public var limit: Int?
     public var skipVerify: Bool
+    /// True for work nobody is waiting on (automatic updates): the embed helper then runs it at
+    /// utility QoS and lets the Mac sleep, rather than at user-initiated QoS.
+    public var background: Bool
 
-    public init(model: String? = nil, batchSize: Int? = nil, limit: Int? = nil, skipVerify: Bool = false) {
+    public init(model: String? = nil, batchSize: Int? = nil, limit: Int? = nil, skipVerify: Bool = false, background: Bool = false) {
         self.model = model
         self.batchSize = batchSize
         self.limit = limit
         self.skipVerify = skipVerify
+        self.background = background
     }
 
     enum CodingKeys: String, CodingKey {
@@ -19,6 +23,17 @@ public struct EmbedBackfillRequest: Codable, Sendable, Equatable {
         case batchSize = "batch_size"
         case limit
         case skipVerify = "skip_verify"
+        case background
+    }
+
+    /// Older apps send no `background` key: their requests run as before, at user-initiated QoS.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        model = try container.decodeIfPresent(String.self, forKey: .model)
+        batchSize = try container.decodeIfPresent(Int.self, forKey: .batchSize)
+        limit = try container.decodeIfPresent(Int.self, forKey: .limit)
+        skipVerify = try container.decodeIfPresent(Bool.self, forKey: .skipVerify) ?? false
+        background = try container.decodeIfPresent(Bool.self, forKey: .background) ?? false
     }
 }
 
