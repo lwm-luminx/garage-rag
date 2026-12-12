@@ -15,6 +15,7 @@ swift_library(
         "//macapp/Sources/EmbedClient",
         "//macapp/Sources/GarageApp:GarageApp_lib",
         "//macapp/Sources/GarageAppExtensionKit",
+        "//macapp/Sources/GarageDatabase",
         "//macapp/Sources/GarageIngestXPCService:GarageIngestXPCServiceCore",
         "//macapp/Sources/GarageLauncher",
         "//macapp/Sources/GarageUpdater",

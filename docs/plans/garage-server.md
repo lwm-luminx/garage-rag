@@ -9,6 +9,11 @@ status_kind: proposed
 
 # Garage Server
 
+> **Status, 2026-12-12:** step 1 has started. `macapp/Sources/GarageDatabase` holds the cluster's
+> layout and command line (which Garage.app now builds its arguments from) and `PostgresCluster`;
+> `macapp/Sources/GarageServer` is the app, built on its own and not yet embedded. The hand-over of
+> Postgres to it (step 2) waits for its App ID and provisioning profiles.
+
 ## The problem
 
 Every assistant that uses Garage over stdio spawns `garage-mcp`. That launcher is already its own helper

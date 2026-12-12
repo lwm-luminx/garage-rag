@@ -1,0 +1,14 @@
+load("@rules_swift//swift:swift.bzl", "swift_library")
+
+# The bundled Postgres cluster's layout and lifecycle, without AppKit or SwiftUI: where the server
+# and its tools live (in the outer Garage.app, whichever bundle inside it is running), the arguments
+# and environment it starts with, and `PostgresCluster`, which starts an existing cluster and stops it.
+# Garage.app's PostgresService builds its arguments here, and Garage Server
+# (docs/plans/garage-server.md) runs the cluster through it.
+swift_library(
+    name = "GarageDatabase",
+    srcs = glob(["*.swift"]),
+    module_name = "GarageDatabase",
+    visibility = ["//visibility:public"],
+    deps = ["//macapp/Sources/GarageXPCKit"],
+)
