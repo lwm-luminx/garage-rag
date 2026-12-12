@@ -56,6 +56,13 @@ label_flag(
     build_setting_default = ":no_provisioning_profile",
 )
 
+# Garage Server's (docs/plans/garage-server.md). No platform sets it yet: the server is not embedded
+# in Garage.app until garage-enterprise has its App ID and profiles.
+label_flag(
+    name = "garage_server_provisioning_profile",
+    build_setting_default = ":no_provisioning_profile",
+)
+
 filegroup(
     name = "no_provisioning_profile",
     srcs = [],

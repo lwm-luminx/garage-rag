@@ -2,6 +2,7 @@ import Foundation
 import Combine
 import Security
 import AppKit
+import GarageDatabase
 import GarageXPCKit
 
 public struct RegisteredModel: Identifiable, Hashable, Sendable {
@@ -487,7 +488,6 @@ final class PostgresService: ObservableObject {
         // Only this account's Garage processes may connect: the socket lives in an owner-only folder
         // of the App Group container, and TCP is off. Loopback TCP is open to every account on the
         // Mac, so it is used only when the socket's path is too long to bind (`GarageSockets`).
-        let listen: [String]
         if let socketDirectory {
             do {
                 try GarageSockets.ensureDirectory(URL(fileURLWithPath: socketDirectory, isDirectory: true))
@@ -495,48 +495,27 @@ final class PostgresService: ObservableObject {
                 status = .failed("could not create the database's socket folder: \(error.localizedDescription)")
                 throw error
             }
-            listen = [
-                "-c", "listen_addresses=",
-                "-c", "unix_socket_directories=\(Self.quotedSetting(socketDirectory))",
-                "-c", "unix_socket_permissions=0700",
-            ]
         } else {
             appendLog(LogLine(
                 stream: .stderr,
                 text: "The socket path in \(GarageSockets.directory.path) is too long; listening on localhost:\(port) instead",
                 source: "garage"
             ))
-            listen = ["-c", "listen_addresses=localhost", "-c", "unix_socket_directories="]
         }
-        var postgresArguments = [
-            "-D", Paths.pgDataDir.path,
-            "-p", String(port),
-            "-c", "logging_collector=off",
-            "-c", "log_line_prefix=%m [%p] ",
-            "-c", "shared_memory_type=mmap",
-            "-c", "dynamic_shared_memory_type=mmap",
-        ] + listen
-        // Every loadable module the backends use is preloaded, so the postmaster opens each
-        // one once and the backends inherit it through fork instead of each dlopen-ing it.
-        // Passed here rather than in postgresql.conf so clusters initialized by an older
-        // build get it too; a library that isn't bundled is left out, since a missing preload
-        // stops the server.
+        // The command line Garage Server starts the cluster with too (GarageClusterLayout): every
+        // module the backends use preloaded (a library that isn't bundled is left out, since a
+        // missing preload stops the server), AGE's search_path, and the bundled postgresql.conf.
         let preload = Self.sharedPreloadLibraries { name in
             FileManager.default.fileExists(atPath: Paths.postgresLibDir.appendingPathComponent("\(name).dylib").path)
         }
-        if !preload.isEmpty {
-            postgresArguments.append(contentsOf: ["-c", "shared_preload_libraries=\(preload.joined(separator: ","))"])
-        }
-        // Apache AGE hooks the parser, so it has to be loaded into every backend (above), and
-        // create_graph resolves its operator classes through search_path. ag_catalog goes
-        // last so Garage's own unqualified names still land in public.
-        if preload.contains("age") {
-            postgresArguments.append(contentsOf: ["-c", "search_path=\"$user\", public, ag_catalog"])
-        }
         let configFile = Paths.postgresConfigFile
-        if FileManager.default.fileExists(atPath: configFile.path) {
-            postgresArguments.append(contentsOf: ["--config-file=\(configFile.path)"])
-        }
+        let postgresArguments = GarageClusterLayout.serverArguments(
+            pgData: Paths.pgDataDir,
+            port: port,
+            socketDirectory: socketDirectory,
+            preload: preload,
+            configFile: FileManager.default.fileExists(atPath: configFile.path) ? configFile : nil
+        )
 
         // A server left by a run that crashed can outlive it, and when it is not this run's to
         // signal (it was a child of the crashed instance), stopAnyRunningInstance() only clears its lock
@@ -1257,10 +1236,7 @@ final class PostgresService: ObservableObject {
     /// is the pid, and its eighth the status Postgres keeps there ("starting", "stopping", "ready",
     /// "standby"; padded with spaces).
     nonisolated static func postmasterPIDFileShowsReady(_ content: String, pid: Int32) -> Bool {
-        let lines = content.split(separator: "\n", omittingEmptySubsequences: false)
-        guard lines.count >= 8,
-              Int32(lines[0].trimmingCharacters(in: .whitespaces)) == pid else { return false }
-        return lines[7].trimmingCharacters(in: .whitespaces) == "ready"
+        GarageClusterLayout.postmasterPIDFileShowsReady(content, pid: pid)
     }
 
     /// How long start() waits for a server left by an earlier run to give up the cluster: past
@@ -1358,18 +1334,18 @@ final class PostgresService: ObservableObject {
     /// A directory as one element of a list setting such as `unix_socket_directories`: double-quoted,
     /// with embedded quotes doubled, so a comma in the path cannot split it (`SplitDirectoriesString`).
     nonisolated static func quotedSetting(_ value: String) -> String {
-        "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        GarageClusterLayout.quotedSetting(value)
     }
 
     /// The loadable modules backends load: the extensions `001_extensions.sql` creates
     /// (pgvector, pg_trgm, AGE), PL/pgSQL, and the Snowball stemmers the `english` text
     /// search configuration behind every `tsvector` uses. pgoutput is left out: only a
     /// logical replication walsender loads it, and Garage runs none.
-    nonisolated static let preloadedLibraries = ["vector", "pg_trgm", "age", "plpgsql", "dict_snowball"]
+    nonisolated static let preloadedLibraries = GarageClusterLayout.preloadedLibraries
 
     /// `shared_preload_libraries` for the libraries in `preloadedLibraries` that are bundled.
     nonisolated static func sharedPreloadLibraries(isBundled: (String) -> Bool) -> [String] {
-        preloadedLibraries.filter(isBundled)
+        GarageClusterLayout.sharedPreloadLibraries(isBundled: isBundled)
     }
 }
 

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  App Store entitlements for Garage Server (Garage.app/Contents/Library/LoginItems/Garage Server.app,
+  bundle ID me.rickmark.garage-rag.server; docs/plans/garage-server.md). Its own sandbox, like the
+  launchers': it is opened by them and by Garage.app, never spawned as a child. The App Group holds the
+  data folder, the cluster and the sockets, and is the keychain access group of the Postgres password;
+  the application identifier is what its provisioning profile backs. Network server and client, as
+  Garage.app has, for the one case Postgres listens on loopback TCP: a socket path too long to bind
+  (GarageSockets).
+-->
+<plist version="1.0">
+<dict>
+	<key>com.apple.application-identifier</key>
+	<string>DWVXMLB45Y.me.rickmark.garage-rag.server</string>
+	<key>com.apple.developer.team-identifier</key>
+	<string>DWVXMLB45Y</string>
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<key>com.apple.security.network.server</key>
+	<true/>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>DWVXMLB45Y.group.me.rickmark.garage-rag</string>
+	</array>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>DWVXMLB45Y.group.me.rickmark.garage-rag</string>
+	</array>
+</dict>
+</plist>

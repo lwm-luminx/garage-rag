@@ -789,6 +789,12 @@ prompts, merged by name with the built-in `default`; `enrich-facts` runs every e
   `.terminateLater` reply deadlocks. The new instance waits for the old one to exit, then initializes a
   new cluster, applies the schema and re-syncs the sources from `garage.json` (`finishDatabaseReset`;
   the Database page shows `isFinishingDatabaseReset` as a progress line until the outcome arrives).
+- The server's command line and the cluster's layout live in `macapp/Sources/GarageDatabase`
+  (`GarageClusterLayout`, Foundation only), which PostgresService builds its arguments from, so it and
+  Garage Server (`macapp/Sources/GarageServer`, [docs/plans/garage-server.md](docs/plans/garage-server.md))
+  start the same server. `PostgresCluster` there starts an existing cluster and stops it, and never
+  signals a postmaster it did not start (it adopts one). Garage Server is `manual` and not embedded
+  in Garage.app until garage-enterprise has its App ID and profiles.
 - Postgres is stopped with SIGINT (fast shutdown), never SIGTERM: a smart shutdown waits on the XPC
   services' pooled connections until the grace period ends in SIGKILL, leaving no shutdown checkpoint.
 - `OperationRunner` runs app operations as gRPC calls (`GarageGRPCService+Operations.swift`) with a

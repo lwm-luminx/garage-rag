@@ -1,0 +1,44 @@
+load("@rules_apple//apple:macos.bzl", "macos_application")
+load("@rules_swift//swift:swift.bzl", "swift_library")
+load("//bazel:codesign.bzl", "HARDENED_RUNTIME_CODESIGNOPTS")
+
+# Garage Server (docs/plans/garage-server.md): the faceless app that keeps Garage's database up, to be
+# embedded at Garage.app/Contents/Library/LoginItems/Garage Server.app.
+#
+# Not embedded yet, and `manual` so `bazel build //...` and `bazel test //...` leave it alone: its
+# signed builds need an App ID and provisioning profiles of its own, which garage-enterprise adds
+# with the hand-over (the plan's step 2). Build it on its own with
+# `aspect build //macapp/Sources/GarageServer:garage_server_app`.
+
+swift_library(
+    name = "GarageServer_lib",
+    srcs = glob(["*.swift"]),
+    module_name = "GarageServer",
+    tags = ["manual"],
+    deps = ["//macapp/Sources/GarageDatabase"],
+)
+
+macos_application(
+    name = "garage_server_app",
+    bundle_id = "me.rickmark.garage-rag.server",
+    bundle_name = "Garage Server",
+    codesignopts = HARDENED_RUNTIME_CODESIGNOPTS,
+    entitlements = select({
+        "//bazel:is_store": ":GarageServer.entitlements",
+        "//bazel:is_developer_id": ":GarageServer.developer_id.entitlements",
+        "//bazel:is_local_app_group": Label("//macapp/externals:GarageAppGroup.entitlements"),
+        "//conditions:default": None,
+    }),
+    executable_name = "GarageServer",
+    infoplists = ["Info.plist"],
+    minimum_os_version = "14.0",
+    provisioning_profile = select({
+        "//bazel:is_store": "//bazel:garage_server_provisioning_profile",
+        "//bazel:is_developer_id": "//bazel:garage_server_provisioning_profile",
+        "//conditions:default": None,
+    }),
+    tags = ["manual"],
+    version = "//macapp/Sources/GarageApp:GarageAppVersion",
+    visibility = ["//visibility:public"],
+    deps = [":GarageServer_lib"],
+)
