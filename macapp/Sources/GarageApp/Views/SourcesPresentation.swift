@@ -110,8 +110,10 @@ struct SourceRowPresentation: Equatable {
         let tint = Self.tint(forKind: source.kind, corpusClass: source.corpusClass)
         var badges: [Badge] = []
 
-        // What the person set up, before what the pipeline is doing.
-        if !source.enabled {
+        let isMemoryStore = SourceKinds.isMemoryStore(source.kind)
+        // What the person set up, before what the pipeline is doing. A memory store is always off for ingest
+        // (assistants fill it), so it says nothing about that.
+        if !source.enabled && !isMemoryStore {
             badges.append(Badge(text: "DISABLED", tone: .neutral))
         }
         if source.includeCode {
@@ -142,7 +144,7 @@ struct SourceRowPresentation: Equatable {
         case nil:
             break
         }
-        if let access, !access.isAccessible {
+        if let access, !access.isAccessible, !isMemoryStore {
             if access.requiresTCCPermission || access.tccCategory != nil {
                 badges.append(Badge(text: "PERMISSIONS NEEDED", tone: .warning))
             } else {
@@ -197,7 +199,14 @@ struct SourceRowPresentation: Equatable {
             showsCancel = true
             cancelDisabled = isCancellingAll
         case .idle:
-            if let access, !access.isAccessible {
+            if isMemoryStore {
+                // Nothing to read, count or fail: what assistants stored is the whole story.
+                let count = source.documentCount
+                status = count == 0
+                    ? "No memories yet. Assistants save them here."
+                    : "\(count.formatted()) \(count == 1 ? "memory" : "memories") saved by assistants"
+                tone = .neutral
+            } else if let access, !access.isAccessible {
                 if access.requiresTCCPermission || access.tccCategory != nil {
                     status = "Needs permission to read this folder"
                     tone = .warning
@@ -706,6 +715,13 @@ enum SourceKinds {
 
     static func isCloud(_ kind: String) -> Bool {
         cloud.contains(kind.lowercased())
+    }
+
+    /// The kind of a memory store, which assistants fill through `rag_remember` and nothing scans or ingests.
+    static let memory = "memory"
+
+    static func isMemoryStore(_ kind: String) -> Bool {
+        kind.lowercased() == memory
     }
 
     /// The picker's label for a kind.

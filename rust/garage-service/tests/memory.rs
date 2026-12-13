@@ -33,6 +33,11 @@ fn a_memory_is_a_document_of_the_default_store_kept_by_version() {
             // Not even by name: a run over it would find no files and its reconcile would delete them all.
             let refused = garage_service::gateway::begin_session(&mut client, &config, "default").await.unwrap_err();
             assert!(refused.message().contains("is a memory store"), "{}", refused.message());
+            // Nor by a scan of every source, even once someone has enabled it.
+            client.execute("UPDATE sources SET enabled = true WHERE slug = 'default'", &[]).await.unwrap();
+            let targets = garage_service::sources::scan_targets(&client, "*").await.unwrap();
+            assert!(targets.iter().all(|target| target.1 != "memory"), "{targets:?}");
+            client.execute("UPDATE sources SET enabled = false WHERE slug = 'default'", &[]).await.unwrap();
 
             let first =
                 memory::remember(&mut client, &config, &remember("Garage Door holds no tokens.")).await.unwrap();

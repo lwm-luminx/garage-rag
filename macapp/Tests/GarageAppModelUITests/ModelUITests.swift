@@ -275,6 +275,7 @@ final class ModelUITests: GarageUITestCase {
     func testTryItAnswersFromTheCorpus() throws {
         try ingestAndEmbed()
         open(section: "mcp")
+        openTryIt()
 
         let run = element(identifier: "mcp.try.run")
         XCTAssertTrue(run.waitForExistence(timeout: 15), "the MCP Server page has no Try It")

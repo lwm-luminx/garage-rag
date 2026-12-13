@@ -211,6 +211,31 @@ class GarageUITestCase: XCTestCase {
         row.click()
     }
 
+    /// Opens the Sources page's More menu (Scan & Ingest All, Sync with garage.json) and returns the item titled
+    /// `title`. Close the menu with `closeMenu()` when the item is only looked at.
+    func sourcesMenuItem(_ title: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let more = element(identifier: "sources.more")
+        XCTAssertTrue(more.waitForExistence(timeout: 15), "no More menu on the Sources page", file: file, line: line)
+        click(more)
+        let item = app.menuItems[title]
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "the More menu has no \"\(title)\"", file: file, line: line)
+        return item
+    }
+
+    /// Dismisses an open menu without choosing anything.
+    func closeMenu() {
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
+    /// Opens the MCP Server page's Try It, which is folded until asked for, if it is not open already.
+    func openTryIt(file: StaticString = #filePath, line: UInt = #line) {
+        let toggle = element(identifier: "mcp.try.toggle")
+        XCTAssertTrue(toggle.waitForExistence(timeout: 15), "the MCP Server page has no Try It", file: file, line: line)
+        if !element(identifier: "mcp.try.run").exists {
+            click(toggle)
+        }
+    }
+
     func element(identifier: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }

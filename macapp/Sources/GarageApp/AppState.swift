@@ -955,8 +955,11 @@ final class AppState: ObservableObject {
 
     @discardableResult
     func testVolumeAccess() -> VolumeAccessTestResult {
-        // A cloud source's root is a folder in the provider's account, read over its API, not a path on this disk.
-        let sourceTuples = registeredSources.filter { !SourceKinds.isCloud($0.kind) }.map { (slug: $0.slug, root: $0.root) }
+        // A cloud source's root is a folder in the provider's account, read over its API, not a path on this disk,
+        // and a memory store's (`memory://`) is no folder at all.
+        let sourceTuples = registeredSources
+            .filter { !SourceKinds.isCloud($0.kind) && !SourceKinds.isMemoryStore($0.kind) }
+            .map { (slug: $0.slug, root: $0.root) }
         let result = volumeAccess.testFullVolumeAccess(sourcePaths: sourceTuples)
         lastCommandSucceeded = result.isAccessible
         lastCommandOutput = result.message
@@ -1038,7 +1041,9 @@ final class AppState: ObservableObject {
         if source == "*" {
             sourcesCancelledFromRun.removeAll()
             await fetchRegisteredSources()
-            scanningSlugs = Set(registeredSources.map(\.slug)).subtracting(sourcesBeingRemoved)
+            // Every enabled source but the memory stores, as the scan itself takes them.
+            scanningSlugs = Set(registeredSources.filter { $0.enabled && !SourceKinds.isMemoryStore($0.kind) }.map(\.slug))
+                .subtracting(sourcesBeingRemoved)
             // Cancelled while the sources were fetched, before the scan runner had anything to stop.
             guard !isCancellingAll else { return false }
         }

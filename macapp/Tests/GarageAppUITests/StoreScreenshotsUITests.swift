@@ -346,6 +346,7 @@ final class StoreScreenshotsUITests: GarageUITestCase {
 
     /// Asks the corpus a question on the MCP page's Try It and waits for the answer.
     private func askTryIt() {
+        openTryIt()
         let prompt = element(identifier: "mcp.try.prompt")
         guard prompt.waitForExistence(timeout: 15) else {
             XCTFail("no Try It prompt")

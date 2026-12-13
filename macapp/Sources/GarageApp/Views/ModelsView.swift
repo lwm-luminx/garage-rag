@@ -168,7 +168,6 @@ struct ModelsView: View {
                             AnyView(overallDistillationSection)
                         }
                         AnyView(providersSection)
-                        AnyView(activitySection)
                     case .embedding:
                         AnyView(embeddingModelsSection)
                         AnyView(embeddingTestSection)
@@ -666,21 +665,17 @@ struct ModelsView: View {
         }
     }
 
-    // MARK: - Activity
+    // MARK: - Output
 
-    var activitySection: some View {
-        Group {
-            if !appState.backfill.logs.isEmpty {
-                backfillOutputBox
-            }
-            if !appState.enrichFacts.logs.isEmpty {
-                enrichFactsOutputBox
-            }
-        }
-    }
+    // Each run's log, folded under one line on its own tab; the Logs page has them all.
 
     var backfillOutputBox: some View {
-        GroupBox("Embedding Output") {
+        OutputDisclosure(
+            "Embedding Output",
+            lineCount: appState.backfill.logs.count,
+            storageKey: "garage.models.showEmbeddingOutput",
+            accessibilityIdentifier: "models.embeddingOutput.toggle"
+        ) {
             LogTableView(
                 lines: appState.backfill.logs,
                 sourceName: "Embed",
@@ -691,7 +686,12 @@ struct ModelsView: View {
     }
 
     var enrichFactsOutputBox: some View {
-        GroupBox("Fact Distillation Output") {
+        OutputDisclosure(
+            "Fact Distillation Output",
+            lineCount: appState.enrichFacts.logs.count,
+            storageKey: "garage.models.showDistillationOutput",
+            accessibilityIdentifier: "models.distillationOutput.toggle"
+        ) {
             LogTableView(
                 lines: appState.enrichFacts.logs,
                 sourceName: "Glean Facts",

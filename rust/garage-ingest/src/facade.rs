@@ -148,14 +148,20 @@ pub fn begin_session(
     connection.call(|mut client| async move { client.begin_ingest_session(request).await })
 }
 
-/// The slugs of the enabled sources, in the order GarageService lists them (`list_enabled_sources`).
+/// The slugs of the enabled sources an ingest of `*` runs, in the order GarageService lists them
+/// (`list_enabled_sources`): every one but the memory stores, which `rag_remember` fills and no ingest reads.
 ///
 /// # Errors
 ///
 /// The call's own failure.
 pub fn list_enabled_sources(connection: &Connection) -> Result<Vec<String>, FacadeError> {
     let reply = connection.call(|mut client| async move { client.list_sources(ListSourcesRequest {}).await })?;
-    Ok(reply.sources.into_iter().filter(|source| source.enabled).map(|source| source.slug).collect())
+    Ok(reply
+        .sources
+        .into_iter()
+        .filter(|source| source.enabled && source.kind != crate::scanner::MEMORY_KIND)
+        .map(|source| source.slug)
+        .collect())
 }
 
 /// One setting the backend runs with (`GetSetting`, SECTION.KEY as `garage.json` names it), decoded from

@@ -52,6 +52,8 @@ struct MCPServerView: View {
     @State var registrationMessage: String?
     @State var registrationSucceeded = true
     @AppStorage("garage.mcp.showServerOutput") var showServerOutput = false
+    /// Try It, folded until asked for: the Chat page is where people ask their library.
+    @AppStorage("garage.mcp.showTryIt") var showTryIt = false
 
     // Try It
     @State var tryMode: TryItMode = .ask
@@ -69,11 +71,13 @@ struct MCPServerView: View {
 
     var body: some View {
         ScrollView {
+            // Who reaches this Garage first (the assistants on this Mac, then the build's own panels), then the
+            // HTTP server, which most people never start, and Try It folded away.
             VStack(alignment: .leading, spacing: 20) {
-                serverSection
                 assistantsSection
-                tryItSection
                 extensionPanels
+                serverSection
+                tryItDisclosure
                 serverOutputSection
             }
             .padding(20)
@@ -134,7 +138,7 @@ struct MCPServerView: View {
 
     private var serverSection: some View {
         let headline = self.headline
-        return GroupBox("Server") {
+        return GroupBox("HTTP Server") {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .center, spacing: 10) {
                     MenuBarSymbolCircle(symbol: headline.symbol, tint: headline.tint, isActive: headline.isActive)
@@ -155,38 +159,7 @@ struct MCPServerView: View {
                     serverActions
                 }
 
-                HStack(spacing: 6) {
-                    Text(appState.mcp.endpoint.absoluteString)
-                        .font(.system(.caption, design: .monospaced))
-                        .textSelection(.enabled)
-                    Button {
-                        NSPasteboard.general.copy(appState.mcp.endpoint.absoluteString)
-                    } label: {
-                        Image(systemName: "doc.on.doc")
-                    }
-                    .buttonStyle(.borderless)
-                    .controlSize(.small)
-                    .help("Copy the server's address")
-                    .accessibilityLabel("Copy Address")
-                    .accessibilityIdentifier("mcp.copyEndpoint")
-
-                    Spacer()
-
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) { showServerDetails.toggle() }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text("Details")
-                                .font(.caption)
-                            DisclosureChevron(isExpanded: showServerDetails)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("mcp.details.toggle")
-                }
-                .padding(.leading, 36)
+                endpointRow
 
                 if showServerDetails {
                     serverDetails
@@ -195,6 +168,41 @@ struct MCPServerView: View {
             }
             .padding(10)
         }
+    }
+
+    private var endpointRow: some View {
+        HStack(spacing: 6) {
+            Text(appState.mcp.endpoint.absoluteString)
+                .font(.system(.caption, design: .monospaced))
+                .textSelection(.enabled)
+            Button {
+                NSPasteboard.general.copy(appState.mcp.endpoint.absoluteString)
+            } label: {
+                Image(systemName: "doc.on.doc")
+            }
+            .buttonStyle(.borderless)
+            .controlSize(.small)
+            .help("Copy the server's address")
+            .accessibilityLabel("Copy Address")
+            .accessibilityIdentifier("mcp.copyEndpoint")
+
+            Spacer()
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { showServerDetails.toggle() }
+            } label: {
+                HStack(spacing: 4) {
+                    Text("Details")
+                        .font(.caption)
+                    DisclosureChevron(isExpanded: showServerDetails)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("mcp.details.toggle")
+        }
+        .padding(.leading, 36)
     }
 
     /// Start while stopped; Test, Restart and Stop while it runs. Never all four at once.

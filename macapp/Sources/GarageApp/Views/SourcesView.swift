@@ -280,7 +280,7 @@ struct SourcesView: View {
 
     /// Titled with the summary line, with the list's buttons on the box's first row rather than in a
     /// custom label: on macOS a GroupBox's custom label is not in the accessibility tree, so Update
-    /// Everything, Scan & Ingest All and Sync could not be reached there.
+    /// Everything and the More menu (Scan & Ingest All, Sync with garage.json) could not be reached there.
     private var sourcesSection: some View {
         GroupBox(SourcesSummary.line(sources: appState.registeredSources.count, documents: appState.corpusStats.documentsCount)) {
             VStack(alignment: .leading, spacing: 0) {
@@ -328,26 +328,35 @@ struct SourcesView: View {
             .help("Scan and ingest every source, embed the new chunks with every model, then glean facts from what has not been distilled yet.")
             .accessibilityIdentifier("sources.updateEverything")
 
-            Button {
-                scanAndIngest(slug: "*")
-            } label: {
-                Label("Scan & Ingest All", systemImage: "square.and.arrow.down.on.square")
-            }
-            .controlSize(.small)
-            .disabled(appState.registeredSources.isEmpty || notReady || appState.hasCancellableWork)
-            .help("Count what every source holds, then index what is new or changed. Use Update Everything to also embed and glean facts.")
-            .accessibilityIdentifier("sources.scanIngestAll")
+            // The rarer whole-list actions, behind one button: Update Everything already scans and ingests.
+            Menu {
+                Button {
+                    scanAndIngest(slug: "*")
+                } label: {
+                    Label("Scan & Ingest All", systemImage: "square.and.arrow.down.on.square")
+                }
+                .disabled(appState.registeredSources.isEmpty || notReady || appState.hasCancellableWork)
+                .help("Count what every source holds, then index what is new or changed, without embedding or gleaning facts.")
+                .accessibilityIdentifier("sources.scanIngestAll")
 
-            Button {
-                syncSources()
+                Button {
+                    syncSources()
+                } label: {
+                    Label("Sync with garage.json", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .help("Keep garage.json and the database listing the same sources: sources added here are written to the file, and sources declared in the file are applied.")
+                .accessibilityLabel("Sync sources")
+                .accessibilityIdentifier("sources.sync")
+                .disabled(notReady)
             } label: {
-                Label("Sync", systemImage: "arrow.triangle.2.circlepath")
+                Image(systemName: "ellipsis.circle")
             }
-            .controlSize(.small)
-            .help("Keep garage.json and the database listing the same sources: sources added here are written to the file, and sources declared in the file are applied.")
-            .accessibilityLabel("Sync sources")
-            .accessibilityIdentifier("sources.sync")
-            .disabled(notReady)
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("More actions for every source")
+            .accessibilityLabel("More actions for every source")
+            .accessibilityIdentifier("sources.more")
         }
     }
 
@@ -358,7 +367,7 @@ struct SourcesView: View {
                 .foregroundStyle(.secondary)
             Text("No sources configured yet.")
                 .font(.headline)
-            Text("Pick a location below, add a folder of your own, or declare sources in garage.json and click Sync.")
+            Text("Pick a location below or add a folder of your own.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -493,8 +502,9 @@ struct SourcesView: View {
     }
 
     private func accessResult(for source: RegisteredSource) -> SourcePathAccessResult? {
-        // A cloud source has no folder on this disk to check (its root is in the provider's account).
-        if SourceKinds.isCloud(source.kind) { return nil }
+        // A cloud source has no folder on this disk to check (its root is in the provider's account), nor has a
+        // memory store (`memory://`).
+        if SourceKinds.isCloud(source.kind) || SourceKinds.isMemoryStore(source.kind) { return nil }
         return appState.volumeAccess.lastTestResult?.sourcePathResults.first {
             $0.slug == source.slug || $0.rawPath == source.root
         }
@@ -547,7 +557,7 @@ struct SourcesView: View {
                             .disabled(row.cancelDisabled)
                             .help("Take this source out of the run; the others go on.")
                             .accessibilityIdentifier("sources.row.\(source.slug).cancel")
-                        } else {
+                        } else if !SourceKinds.isMemoryStore(source.kind) {
                             Button {
                                 scanAndIngest(slug: source.slug, includeCode: source.includeCode)
                             } label: {
@@ -564,16 +574,15 @@ struct SourcesView: View {
                     .fixedSize()
                 }
 
-                HStack(spacing: 6) {
+                // The glyph and badges already say what the source is, so the line is the path alone; a memory
+                // store has none.
+                if !SourceKinds.isMemoryStore(source.kind) {
                     Text(row.path)
                         .font(.caption.monospaced())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .textSelection(.enabled)
-                    Text(source.kind)
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
                 }
 
                 // Every row ends its status line with the same small bar, so the bars line up down the
@@ -625,91 +634,11 @@ struct SourcesView: View {
     /// editing, and removing.
     private func sourceMenu(for source: RegisteredSource, access: SourcePathAccessResult?, isRemoving: Bool) -> some View {
         Menu {
-            // Scan is the magnifying glass, ingest the Import glyph, and the two together the stacked
-            // Import glyph, here and on the buttons.
-            Button {
-                scanSource(slug: source.slug, includeCode: source.includeCode)
-            } label: {
-                Label("Scan Only", systemImage: "magnifyingglass")
+            if SourceKinds.isMemoryStore(source.kind) {
+                memoryStoreMenuItems(for: source, isRemoving: isRemoving)
+            } else {
+                folderMenuItems(for: source, access: access, isRemoving: isRemoving)
             }
-            .disabled(notReady || jobRunning)
-
-            Button {
-                ingestSource(slug: source.slug, includeCode: true)
-            } label: {
-                Label("Ingest Including Code", systemImage: "square.and.arrow.down")
-            }
-            .disabled(notReady || jobRunning)
-
-            Button {
-                ingestSource(slug: source.slug, includeCode: source.includeCode, force: true)
-            } label: {
-                Label("Re-index Everything", systemImage: "arrow.counterclockwise")
-            }
-            .disabled(notReady || jobRunning)
-
-            Button {
-                enrichFacts(source: source.slug)
-            } label: {
-                Label("Glean Facts", systemImage: "sparkles")
-            }
-            .disabled(notReady || appState.enrichFacts.isRunning)
-
-            Divider()
-
-            Button {
-                run { try await $0.reconcile(source: source.slug, apply: false).message }
-            } label: {
-                Label("Check for Deleted Files", systemImage: "doc.questionmark")
-            }
-            .disabled(notReady || appState.isBusy(source: source.slug))
-
-            Button(role: .destructive) {
-                run { try await $0.reconcile(source: source.slug, apply: true).message }
-            } label: {
-                Label("Forget Deleted Files", systemImage: "trash")
-            }
-            .disabled(notReady || appState.isBusy(source: source.slug))
-
-            Divider()
-
-            Button {
-                NSWorkspace.shared.activateFileViewerSelecting([source.expandedRootURL])
-            } label: {
-                Label("Reveal in Finder", systemImage: "folder")
-            }
-
-            Button {
-                populateForm(from: source)
-            } label: {
-                Label("Edit…", systemImage: "pencil")
-            }
-
-            if let access, !access.isAccessible {
-                Divider()
-                Button {
-                    _ = appState.promptAndSelectSourceDirectory(slug: source.slug, suggestedPath: source.root)
-                } label: {
-                    Label("Grant Folder Access…", systemImage: "lock.open")
-                }
-                if let category = access.tccCategory {
-                    Button {
-                        appState.openPrivacySettings(for: category)
-                    } label: {
-                        Label("Open Privacy Settings…", systemImage: "gear")
-                    }
-                }
-            }
-
-            Divider()
-
-            // Allowed while the source is queued, scanned or ingested: removing cancels that first.
-            Button(role: .destructive) {
-                removeSource(slug: source.slug)
-            } label: {
-                Label("Remove Source", systemImage: "minus.circle")
-            }
-            .disabled(notReady || isRemoving)
         } label: {
             Image(systemName: "ellipsis.circle")
         }
@@ -717,6 +646,116 @@ struct SourcesView: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .frame(width: 24)
+    }
+
+    /// A memory store is filled by assistants: nothing to scan, ingest, reconcile (which would forget every
+    /// memory, finding no files) or reveal, so its menu is facts and removal.
+    @ViewBuilder
+    private func memoryStoreMenuItems(for source: RegisteredSource, isRemoving: Bool) -> some View {
+        Button {
+            enrichFacts(source: source.slug)
+        } label: {
+            Label("Glean Facts", systemImage: "sparkles")
+        }
+        .disabled(notReady || appState.enrichFacts.isRunning)
+
+        Divider()
+
+        Button(role: .destructive) {
+            removeSource(slug: source.slug)
+        } label: {
+            Label("Remove Source", systemImage: "minus.circle")
+        }
+        .disabled(notReady || isRemoving)
+    }
+
+    @ViewBuilder
+    private func folderMenuItems(for source: RegisteredSource, access: SourcePathAccessResult?, isRemoving: Bool) -> some View {
+        // Scan is the magnifying glass, ingest the Import glyph, and the two together the stacked
+        // Import glyph, here and on the buttons.
+        Button {
+            scanSource(slug: source.slug, includeCode: source.includeCode)
+        } label: {
+            Label("Scan Only", systemImage: "magnifyingglass")
+        }
+        .disabled(notReady || jobRunning)
+
+        Button {
+            ingestSource(slug: source.slug, includeCode: true)
+        } label: {
+            Label("Ingest Including Code", systemImage: "square.and.arrow.down")
+        }
+        .disabled(notReady || jobRunning)
+
+        Button {
+            ingestSource(slug: source.slug, includeCode: source.includeCode, force: true)
+        } label: {
+            Label("Re-index Everything", systemImage: "arrow.counterclockwise")
+        }
+        .disabled(notReady || jobRunning)
+
+        Button {
+            enrichFacts(source: source.slug)
+        } label: {
+            Label("Glean Facts", systemImage: "sparkles")
+        }
+        .disabled(notReady || appState.enrichFacts.isRunning)
+
+        Divider()
+
+        Button {
+            run { try await $0.reconcile(source: source.slug, apply: false).message }
+        } label: {
+            Label("Check for Deleted Files", systemImage: "doc.questionmark")
+        }
+        .disabled(notReady || appState.isBusy(source: source.slug))
+
+        Button(role: .destructive) {
+            run { try await $0.reconcile(source: source.slug, apply: true).message }
+        } label: {
+            Label("Forget Deleted Files", systemImage: "trash")
+        }
+        .disabled(notReady || appState.isBusy(source: source.slug))
+
+        Divider()
+
+        Button {
+            NSWorkspace.shared.activateFileViewerSelecting([source.expandedRootURL])
+        } label: {
+            Label("Reveal in Finder", systemImage: "folder")
+        }
+
+        Button {
+            populateForm(from: source)
+        } label: {
+            Label("Edit…", systemImage: "pencil")
+        }
+
+        if let access, !access.isAccessible {
+            Divider()
+            Button {
+                _ = appState.promptAndSelectSourceDirectory(slug: source.slug, suggestedPath: source.root)
+            } label: {
+                Label("Grant Folder Access…", systemImage: "lock.open")
+            }
+            if let category = access.tccCategory {
+                Button {
+                    appState.openPrivacySettings(for: category)
+                } label: {
+                    Label("Open Privacy Settings…", systemImage: "gear")
+                }
+            }
+        }
+
+        Divider()
+
+        // Allowed while the source is queued, scanned or ingested: removing cancels that first.
+        Button(role: .destructive) {
+            removeSource(slug: source.slug)
+        } label: {
+            Label("Remove Source", systemImage: "minus.circle")
+        }
+        .disabled(notReady || isRemoving)
     }
 
     // MARK: - Add a source

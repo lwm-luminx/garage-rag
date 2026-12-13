@@ -53,13 +53,14 @@ final class SourcesUITests: GarageUITestCase {
         open(section: "sources")
 
         XCTAssertTrue(element(text: "No sources configured yet.").waitForExistence(timeout: 15), "no empty state on a new folder")
-        let scanIngestAll = element(identifier: "sources.scanIngestAll")
-        XCTAssertTrue(scanIngestAll.exists, "no Scan & Ingest All button")
-        XCTAssertFalse(scanIngestAll.isEnabled, "Scan & Ingest All is enabled with no sources")
         let updateEverything = element(identifier: "sources.updateEverything")
         XCTAssertTrue(updateEverything.exists, "no Update Everything button")
         XCTAssertFalse(updateEverything.isEnabled, "Update Everything is enabled with no sources")
-        XCTAssertTrue(element(identifier: "sources.sync").exists, "no sync button")
+        // The rarer whole-list actions are in the More menu beside it.
+        let scanIngestAll = sourcesMenuItem("Scan & Ingest All")
+        XCTAssertFalse(scanIngestAll.isEnabled, "Scan & Ingest All is enabled with no sources")
+        XCTAssertTrue(app.menuItems["Sync with garage.json"].exists, "no Sync with garage.json")
+        closeMenu()
         XCTAssertTrue(element(identifier: "sources.diskAccess.refresh").exists, "no disk access refresh button")
 
         // The common locations are cards; the custom form is folded away until asked for.
@@ -105,8 +106,9 @@ final class SourcesUITests: GarageUITestCase {
         // Adding a source registers it in the database only; garage.json is untouched until a sync.
         XCTAssertFalse(try String(contentsOf: configFile, encoding: .utf8).contains(slug), "adding a source wrote garage.json")
 
-        let sync = element(identifier: "sources.sync")
-        XCTAssertTrue(waitForEnabled(sync), "the sync button stayed disabled")
+        XCTAssertTrue(waitForEnabled(element(identifier: "sources.updateEverything")), "the toolbar stayed disabled")
+        let sync = sourcesMenuItem("Sync with garage.json")
+        XCTAssertTrue(waitForEnabled(sync), "Sync with garage.json stayed disabled")
         sync.click()
         // Sync copies the database-only source into the test folder's garage.json (two RPCs in turn).
         XCTAssertTrue(
@@ -225,7 +227,9 @@ final class SourcesUITests: GarageUITestCase {
         )
         XCTAssertFalse(card.isEnabled, "the Documents card can still be clicked once added")
         XCTAssertTrue(waitForEnabled(element(identifier: "sources.updateEverything")), "Update Everything stayed disabled with a source")
-        XCTAssertTrue(waitForEnabled(element(identifier: "sources.scanIngestAll")), "Scan & Ingest All stayed disabled with a source")
+        let scanIngestAll = sourcesMenuItem("Scan & Ingest All")
+        XCTAssertTrue(waitForEnabled(scanIngestAll), "Scan & Ingest All stayed disabled with a source")
+        closeMenu()
         XCTAssertTrue(element(identifier: "sources.row.documents.scanIngest").exists, "the source's row has no Scan & Ingest")
         XCTAssertFalse(element(text: "No sources configured yet.").exists, "the empty state stayed after adding a source")
     }

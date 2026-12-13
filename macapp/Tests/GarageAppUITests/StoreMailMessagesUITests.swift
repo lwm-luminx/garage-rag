@@ -86,9 +86,10 @@ final class StoreMailMessagesUITests: StoreUITestCase {
             line: line
         )
         // Register it the way people keep it: in garage.json, where it must still say the real folder.
-        let sync = element(identifier: "sources.sync")
-        XCTAssertTrue(waitForEnabled(sync), "the sync button stayed disabled", file: file, line: line)
-        click(sync)
+        XCTAssertTrue(waitForEnabled(element(identifier: "sources.updateEverything")), "the toolbar stayed disabled", file: file, line: line)
+        let sync = sourcesMenuItem("Sync with garage.json", file: file, line: line)
+        XCTAssertTrue(waitForEnabled(sync), "Sync with garage.json stayed disabled", file: file, line: line)
+        sync.click()
         XCTAssertTrue(
             waitUntil(timeout: 30) { ((try? String(contentsOf: self.configFile, encoding: .utf8)) ?? "").contains(slug) },
             "sync did not write the \(preset) source to garage.json",

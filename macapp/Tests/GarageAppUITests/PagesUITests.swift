@@ -76,7 +76,7 @@ final class PagesUITests: GarageUITestCase {
         waitForBackend()
         open(section: "mcp")
 
-        for heading in ["Server", "Connected Assistants", "Try It"] {
+        for heading in ["HTTP Server", "Connected Assistants", "Try It"] {
             XCTAssertTrue(element(text: heading).waitForExistence(timeout: 15), "MCP Server does not show \"\(heading)\"")
         }
         XCTAssertTrue(element(identifier: "mcp.copyEndpoint").exists, "MCP Server does not offer to copy its address")
@@ -95,7 +95,10 @@ final class PagesUITests: GarageUITestCase {
         }
 
         XCTAssertTrue(element(identifier: "mcp.connectAll").exists, "no Connect All")
-        XCTAssertTrue(element(identifier: "mcp.try.run").exists, "Try It has no Run")
+        // Try It is folded until asked for.
+        XCTAssertFalse(element(identifier: "mcp.try.run").exists, "Try It is open before anyone asked for it")
+        openTryIt()
+        XCTAssertTrue(element(identifier: "mcp.try.run").waitForExistence(timeout: 10), "Try It has no Run")
         for retired in ["Execute Tool", "Register All Found Configs", "Test MCP Server", "Check MCP Status"] {
             XCTAssertFalse(button(label: retired).exists, "the retired \"\(retired)\" button is back")
         }

@@ -32,8 +32,32 @@ extension MCPServerView {
         availableTools.first { $0.name == selectedToolName }
     }
 
+    /// Try It under a one-line header that opens it: a tool for checking the server, not where people ask their
+    /// library (the Chat page is).
+    var tryItDisclosure: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { showTryIt.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    DisclosureChevron(isExpanded: showTryIt)
+                    Text("Try It")
+                    Text("Call the server the way an assistant would")
+                        .foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("mcp.try.toggle")
+
+            if showTryIt {
+                tryItSection
+            }
+        }
+    }
+
     var tryItSection: some View {
-        GroupBox("Try It") {
+        GroupBox {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
                     Picker("Mode", selection: $tryMode) {

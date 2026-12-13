@@ -543,8 +543,9 @@ pub async fn reconcile_source(
     Ok(result)
 }
 
-/// The sources a scan covers (`scan_sources`' query): `*` or empty is every enabled source; a
-/// slug names one, enabled or not. `(slug, kind, root, query)` each.
+/// The sources a scan covers (`scan_sources`' query): `*` or empty is every enabled source but the memory
+/// stores, which `rag_remember` fills and no scan reads; a slug names one, enabled or not. `(slug, kind, root,
+/// query)` each.
 ///
 /// # Errors
 ///
@@ -554,7 +555,7 @@ pub async fn scan_targets(client: &Client, source: &str) -> Result<Vec<(String, 
         client
             .query(
                 "SELECT slug, kind, root, NULLIF(btrim(coalesce(config->>'query', '')), '') \
-                 FROM sources WHERE enabled ORDER BY id",
+                 FROM sources WHERE enabled AND kind <> 'memory' ORDER BY id",
                 &[],
             )
             .await?

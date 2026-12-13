@@ -116,6 +116,29 @@ final class SourcesPresentationTests: XCTestCase {
         XCTAssertEqual(row.status, "Disabled: skipped by every scan and ingest")
     }
 
+    /// A memory store is off for ingest by design and has no folder: no DISABLED or UNREADABLE badge, no failed run,
+    /// just what assistants saved.
+    func testAMemoryStoreSaysWhatAssistantsSaved() {
+        let store = source(slug: "default", kind: "memory", root: "memory://", enabled: false)
+        let empty = SourceRowPresentation.make(
+            source: store,
+            access: access(slug: "default", path: "memory://", readable: false, exists: false),
+            activity: .idle,
+            lastRun: SourceLastRun(indexed: 0, skipped: 0, failed: 0, error: "path does not exist: memory://", wasCancelled: false)
+        )
+        XCTAssertEqual(empty.badges, [])
+        XCTAssertEqual(empty.status, "No memories yet. Assistants save them here.")
+        XCTAssertNil(empty.error)
+        XCTAssertFalse(empty.showsCancel)
+
+        var withMemories = store
+        withMemories.documentCount = 3
+        let row = SourceRowPresentation.make(source: withMemories, access: nil, activity: .idle, lastRun: nil)
+        XCTAssertEqual(row.status, "3 memories saved by assistants")
+        XCTAssertTrue(SourceKinds.isMemoryStore("Memory"))
+        XCTAssertFalse(SourceKinds.isMemoryStore("filesystem"))
+    }
+
     func testASourceOnlyTheDatabaseKnowsGetsNoBadge() {
         let row = SourceRowPresentation.make(source: source(origin: .database), access: nil, activity: .idle, lastRun: nil)
         XCTAssertEqual(row.badges, [])
