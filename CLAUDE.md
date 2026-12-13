@@ -652,6 +652,14 @@ above maps them to crates); the Rust code keeps their names in its docs.
   `web` routes at 2, 3 and 4, never shuts out a local caller, and adds its boundary after every decision; a
   stored module in package `garage.privacy` modifies the base level (`open_routes`, `close_routes`, `deny`,
   `withhold_tools`, `grant_tools`). Caller attributes only ever lower the level.
+  Inclusion and exclusion rules are the same engine's too (`rust/garage-ingest/policy/scope.rego`,
+  [docs/plans/ingest-scope.md](docs/plans/ingest-scope.md)): a stored module in package `garage.ingest` adds
+  names to `include` or `exclude`, and every walk, scan, Spotlight listing and cloud source asks
+  `data.garage.ingest.scope.decision` for each folder before entering it and each file before reading it
+  (exclusion wins, then inclusion, then the walker's own rule). The hard rules (no reader, empty, too large,
+  `.git`) are never lifted. `BeginIngestSession` hands each run the enabled scope modules; a scope that cannot
+  decide leaves the item out and marks the run incomplete, so reconcile deletes nothing. `TestIngestScope`,
+  `garage access test-path` and the Access page's "A Source's Files" test ask it for one path.
   GarageService's access calls (`access_ops.rs`: `ListAccessPolicies`, `PutAccessPolicy` with `check_only`,
   `RemoveAccessPolicy`, rules, defaults, `TestAccess` with an unsaved draft; the writes config-changing),
   `garage access …` and the Mac app's Access page (a Rego text editor and a Test panel) edit it. An

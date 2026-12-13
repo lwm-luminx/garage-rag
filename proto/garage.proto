@@ -89,6 +89,10 @@ service GarageService {
     // What a caller's reads would be held to, as the policies stand (or with one module replaced,
     // for an editor's unsaved text). Reads and writes nothing else.
     rpc TestAccess (TestAccessRequest) returns (TestAccessResponse);
+    // Whether a source would take a folder or file in, as its scope policy stands (the stored
+    // modules in package garage.ingest, docs/plans/ingest-scope.md), or with one module replaced.
+    // Reads and writes nothing else.
+    rpc TestIngestScope (TestIngestScopeRequest) returns (TestIngestScopeResponse);
 
     // --- Database Facade for Ingest & Embed Workers ---
     rpc BeginIngestSession (BeginIngestSessionRequest) returns (BeginIngestSessionResponse);
@@ -1005,6 +1009,46 @@ message TestAccessRequest {
     AccessPolicy draft = 3;
 }
 
+message TestIngestScopeRequest {
+    string source_slug = 1;
+    // Below the source's root, with "/" between folders: "notes/build/plan.md".
+    string path = 2;
+    // file (the default) | directory
+    string stage = 3;
+    // Decide with this module in place of the stored one of the same name (or added, if none).
+    AccessPolicy draft = 4;
+    // A file's size in bytes; 0: the file's own when it exists under the root, else 1.
+    int64 size = 5;
+    // Whether the source takes code; the run's own setting is the ingest's, not the source's.
+    bool include_code = 6;
+}
+
+// One question the walk asks on the way to the path: each folder from the root down, then the item.
+message IngestScopeStep {
+    string path = 1;
+    // directory | file
+    string stage = 2;
+    bool included = 3;
+    // The exclusions that matched, else the inclusions; empty: the walker's own rule decided.
+    repeated string by = 4;
+    // Why the walker's own rules leave it out (excluded_dir, hidden, diagnostic, dependency,
+    // excluded_prefix, code), or empty when they take it.
+    string default_reason = 5;
+}
+
+message TestIngestScopeResponse {
+    bool included = 1;
+    // Stops at the first step left out.
+    repeated IngestScopeStep steps = 2;
+    // The stored modules in package garage.ingest; empty: the walker's own rules alone.
+    repeated string policies = 3;
+    // A rule no policy overrides, when one keeps the file out: no reader opens it, it is empty, too
+    // large, or in a git directory. Empty otherwise.
+    string never = 4;
+    // The policy's input for the last step, as JSON.
+    string input_json = 5;
+}
+
 message AccessContentRule {
     string name = 1;
     int64 pending = 2;
@@ -1056,6 +1100,9 @@ message BeginIngestSessionResponse {
     string kind = 9;  // filesystem | git | sqlite | maildir | feed | spotlight | dropbox | onedrive | outlook | google_drive | gmail | claude | chatgpt | antigravity
     // Optional Spotlight MDQuery narrowing predicate from sources.config.query; empty otherwise.
     string query = 10;
+    // The enabled stored modules in package garage.ingest (docs/plans/ingest-scope.md): the
+    // inclusion and exclusion rules the run walks with. None: the walker's own rules alone.
+    repeated AccessPolicy scope_policies = 11;
 }
 
 message PersistScanRequest {

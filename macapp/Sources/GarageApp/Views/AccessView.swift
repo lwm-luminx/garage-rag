@@ -4,7 +4,8 @@ import GarageAppExtensions
 
 /// The Access page (docs/plans/access-policies.md): the Rego policies every read is held to, edited as
 /// text, with the built-in one beside them read-only, and a test of what any caller would see with the
-/// text as it stands, saved or not. An editor a build's extension adds (`GarageAccessEditor`) gets a tab
+/// text as it stands, saved or not. The same policies decide what each source indexes (package
+/// garage.ingest, docs/plans/ingest-scope.md), and the test can ask whether a source would take a path. An editor a build's extension adds (`GarageAccessEditor`) gets a tab
 /// of its own over the same calls.
 struct AccessView: View {
     @EnvironmentObject private var appState: AppState
@@ -23,6 +24,18 @@ struct AccessView: View {
     @State private var testResult: GarageAccessTestResult?
     @State private var testError: String?
     @State private var showDecision = false
+    @State private var testMode: TestMode = .caller
+    @State private var testSource = ""
+    @State private var testPath = ""
+    @State private var testDirectory = false
+    @State private var scopeResult: GarageScopeTestResult?
+    @State private var showInput = false
+
+    /// What the Test pane asks about: a caller's reads, or a source's files.
+    enum TestMode: Hashable {
+        case caller
+        case path
+    }
 
     enum Selection: Hashable {
         case builtin
@@ -119,14 +132,14 @@ struct AccessView: View {
             .listStyle(.sidebar)
             .frame(minHeight: 260)
 
-            Button {
-                let name = AccessPresentation.newName(existing: names)
-                draft = AccessPolicyDraft(newNamed: name)
-                selection = .new
-                outcome = nil
+            Menu {
+                Button("Access Policy (who sees what)") { newPolicy(rego: AccessPresentation.template) }
+                Button("Scope Policy (what is indexed)") { newPolicy(rego: ScopeTestPresentation.template) }
             } label: {
                 Label("New Policy", systemImage: "plus")
             }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
             .disabled(notReady || !loaded.editable)
             .accessibilityIdentifier("access.newPolicy")
         }
@@ -138,7 +151,7 @@ struct AccessView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Built-in Policy")
                     .font(.headline)
-                Text("package garage.access.rules: your rules and defaults as Rego. Read-only; a policy of your own can use its decision as data.garage.access.rules.decision.")
+                Text("package garage.access.rules: your rules and defaults as Rego. Read-only; a policy of your own can use its decision as data.garage.access.rules.decision. Below it are the privacy levels, the MCP tools' decision and the ingest's scope (package garage.ingest.scope), which your policies add to.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -225,28 +238,106 @@ struct AccessView: View {
     private var testPane: some View {
         GroupBox("Test") {
             VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Picker("Caller", selection: $testCaller) {
-                        ForEach(callers) { caller in
-                            Text(caller.label).tag(caller.caller)
-                        }
-                    }
-                    .frame(maxWidth: 360)
-                    Button(draft?.isDirty == true ? "Test with This Text" : "Test") { Task { await runTest() } }
-                        .disabled(busy || notReady || !loaded.editable)
-                        .help("What this caller's reads would be held to, with the editor's text as it stands. Nothing is saved or read.")
-                    Spacer()
+                Picker("Test", selection: $testMode) {
+                    Text("A Caller's Reads").tag(TestMode.caller)
+                    Text("A Source's Files").tag(TestMode.path)
                 }
-                if let testError {
-                    Text(testError).font(.caption.monospaced()).foregroundStyle(.red).textSelection(.enabled)
-                } else if let result = testResult {
-                    testResultView(result)
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityIdentifier("access.test.mode")
+                .onChange(of: testMode) { _, _ in testError = nil }
+                if testMode == .caller {
+                    callerTest
                 } else {
-                    Text("Pick a caller to see the targets it goes by, the policy's decision and the filter its reads would carry.")
-                        .font(.caption).foregroundStyle(.secondary)
+                    pathTest
                 }
             }
             .padding(6)
+        }
+    }
+
+    @ViewBuilder
+    private var callerTest: some View {
+        HStack {
+            Picker("Caller", selection: $testCaller) {
+                ForEach(callers) { caller in
+                    Text(caller.label).tag(caller.caller)
+                }
+            }
+            .frame(maxWidth: 360)
+            Button(draft?.isDirty == true ? "Test with This Text" : "Test") { Task { await runTest() } }
+                .disabled(busy || notReady || !loaded.editable)
+                .help("What this caller's reads would be held to, with the editor's text as it stands. Nothing is saved or read.")
+            Spacer()
+        }
+        if let testError {
+            Text(testError).font(.caption.monospaced()).foregroundStyle(.red).textSelection(.enabled)
+        } else if let result = testResult {
+            testResultView(result)
+        } else {
+            Text("Pick a caller to see the targets it goes by, the policy's decision and the filter its reads would carry.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    /// Whether a source would index a folder or file, and which rule decided each step on the way.
+    @ViewBuilder
+    private var pathTest: some View {
+        HStack {
+            Picker("Source", selection: $testSource) {
+                ForEach(appState.registeredSources) { source in
+                    Text(source.slug).tag(source.slug)
+                }
+            }
+            .frame(maxWidth: 220)
+            TextField("Path below the source's folder, e.g. notes/build/plan.md", text: $testPath)
+                .textFieldStyle(.roundedBorder)
+                .font(.callout.monospaced())
+                .onSubmit { Task { await runPathTest() } }
+                .accessibilityIdentifier("access.test.path")
+            Toggle("Folder", isOn: $testDirectory)
+                .toggleStyle(.checkbox)
+            Button(draft?.isDirty == true ? "Test with This Text" : "Test") { Task { await runPathTest() } }
+                .disabled(busy || notReady || !loaded.editable || testSource.isEmpty || testPath.isEmpty)
+                .help("Whether the next update of this source would index the path, with the editor's text as it stands. Nothing is saved or read.")
+        }
+        if let testError {
+            Text(testError).font(.caption.monospaced()).foregroundStyle(.red).textSelection(.enabled)
+        } else if let result = scopeResult {
+            scopeResultView(result)
+        } else {
+            Text("Pick a source and a path to see whether it would be indexed, and which inclusion or exclusion rule decided.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func scopeResultView(_ result: GarageScopeTestResult) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(ScopeTestPresentation.verdict(result), systemImage: result.included ? "tray.and.arrow.down" : "nosign")
+                .font(.callout.weight(.semibold))
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 3) {
+                GridRow {
+                    Text("Decided by").foregroundStyle(.secondary)
+                    Text(ScopeTestPresentation.decidedBy(result)).font(.caption)
+                }
+                ForEach(result.steps.indices, id: \.self) { index in
+                    let step = result.steps[index]
+                    GridRow {
+                        Image(systemName: step.included ? "checkmark.circle" : "xmark.circle")
+                            .foregroundStyle(step.included ? .green : .red)
+                        Text("\(step.path): \(ScopeTestPresentation.reason(step))").font(.caption.monospaced())
+                    }
+                }
+            }
+            .font(.caption)
+            DisclosureGroup("Input", isExpanded: $showInput) {
+                Text(result.inputJSON)
+                    .font(.caption.monospaced())
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .font(.caption)
         }
     }
 
@@ -309,8 +400,18 @@ struct AccessView: View {
         selection = target
     }
 
+    private func newPolicy(rego: String) {
+        let name = AccessPresentation.newName(existing: names)
+        draft = AccessPolicyDraft(newNamed: name, rego: rego)
+        selection = .new
+        outcome = nil
+    }
+
     private func reload() async {
         guard !notReady else { return }
+        if testSource.isEmpty, let first = appState.registeredSources.first {
+            testSource = first.slug
+        }
         do {
             loaded = try await backend.listPolicies()
             loadError = nil
@@ -360,6 +461,20 @@ struct AccessView: View {
             open(.builtin)
         } catch {
             outcome = (error.localizedDescription, true)
+        }
+    }
+
+    private func runPathTest() async {
+        guard !testSource.isEmpty, !testPath.isEmpty else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let unsaved = draft.flatMap { $0.isDirty && $0.enabled ? $0.policy : nil }
+            scopeResult = try await backend.testPath(source: testSource, path: testPath, directory: testDirectory, draft: unsaved)
+            testError = nil
+        } catch {
+            scopeResult = nil
+            testError = error.localizedDescription
         }
     }
 

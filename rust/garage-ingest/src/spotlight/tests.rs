@@ -236,7 +236,18 @@ fn spotlight_links_existing_documents_skips_unchanged_links_and_indexes_uncovere
     let policy = WalkPolicy::default();
     let mut stats = WalkStats::default();
     let mut listed = Listed::default();
-    let found = filter_items(&tree.0, &real_root, None, &items, &policy, false, &[], &mut stats, &mut listed);
+    let found = filter_items(
+        &tree.0,
+        &real_root,
+        None,
+        &items,
+        &policy,
+        false,
+        &[],
+        &Scope::default(),
+        &mut stats,
+        &mut listed,
+    );
     assert_eq!(found.len(), 3);
 
     let unchanged_mtime = microsecond_mtime(found.iter().find(|c| c.path == unchanged_linked).unwrap().mtime);

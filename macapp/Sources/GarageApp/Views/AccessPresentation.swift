@@ -6,7 +6,7 @@ import GarageAppExtensionKit
 
 enum AccessPresentation {
     /// What the page says above the editor.
-    static let explanation = "Every read asks a Rego policy which documents its caller may see: the app, garage on a terminal, and each connected assistant by its registration. The built-in policy applies your rules and defaults; a policy of your own can build on it or replace it. A policy in package garage.tools can also withhold MCP tools from an assistant (deny contains \"rag_agent\" if ...). A change applies to the next read."
+    static let explanation = "Every read asks a Rego policy which documents its caller may see: the app, garage on a terminal, and each connected assistant by its registration. The built-in policy applies your rules and defaults; a policy of your own can build on it or replace it. A policy in package garage.tools can also withhold MCP tools from an assistant (deny contains \"rag_agent\" if ...), and one in package garage.ingest decides which folders and files a source indexes (exclude contains \"no-secrets\" if ...). A change applies to the next read, or the next update of a source."
 
     /// What the list says with nothing stored.
     static let nothingStored = "No policies of your own. The built-in policy decides from the rules and defaults; with none of those, every caller sees every document."
@@ -78,6 +78,59 @@ enum AccessPresentation {
     }
 }
 
+/// The wording of the Test pane's path test (docs/plans/ingest-scope.md): whether a source would index a
+/// folder or file, and which rule decided each step on the way.
+enum ScopeTestPresentation {
+    /// What a scope policy starts as, for the New Policy menu: one exclusion and one inclusion.
+    static let template = """
+    package garage.ingest
+
+    # Each run asks about every folder before entering it and every file before reading it.
+    # A name in `exclude` keeps what it matches out; one in `include` takes in what the walker
+    # leaves out by default (input.default.reason says why). An exclusion always wins.
+    exclude contains "no-secrets" if glob.match("**/secrets/**", ["/"], input.path)
+
+    include contains "build-notes" if {
+    \tinput.stage == "directory"
+    \tinput.name == "build"
+    }
+
+    """
+
+    /// The one-line verdict.
+    static func verdict(_ result: GarageScopeTestResult) -> String {
+        if !result.never.isEmpty { return "Never indexed: \(result.never)" }
+        return result.included ? "Indexed" : "Not indexed"
+    }
+
+    /// Why one step went the way it did.
+    static func reason(_ step: GarageScopeStep) -> String {
+        if !step.by.isEmpty {
+            return (step.included ? "included by " : "excluded by ") + step.by.joined(separator: ", ")
+        }
+        if step.defaultReason.isEmpty { return "the walker takes it" }
+        return "the walker leaves it out (\(reasonName(step.defaultReason)))"
+    }
+
+    /// A walker rule's name in words.
+    static func reasonName(_ reason: String) -> String {
+        switch reason {
+        case "excluded_dir": return "an excluded folder name"
+        case "hidden": return "hidden"
+        case "diagnostic": return "diagnostic output"
+        case "dependency": return "a package cache"
+        case "excluded_prefix": return "one of the source's excluded folders"
+        case "code": return "code, in a source that leaves code out"
+        default: return reason
+        }
+    }
+
+    /// Who decided: the stored scope modules, or the walker alone.
+    static func decidedBy(_ result: GarageScopeTestResult) -> String {
+        result.policies.isEmpty ? "The walker's own rules (no policy in package garage.ingest)" : result.policies.joined(separator: ", ")
+    }
+}
+
 /// The text editor's state: the policy as opened, and as edited.
 struct AccessPolicyDraft: Equatable {
     /// nil: a new policy, not yet saved.
@@ -93,10 +146,10 @@ struct AccessPolicyDraft: Equatable {
         enabled = policy.enabled
     }
 
-    init(newNamed name: String) {
+    init(newNamed name: String, rego: String = AccessPresentation.template) {
         original = nil
         self.name = name
-        rego = AccessPresentation.template
+        self.rego = rego
         enabled = true
     }
 

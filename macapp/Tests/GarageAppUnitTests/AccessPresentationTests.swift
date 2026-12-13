@@ -80,3 +80,42 @@ final class AccessPresentationTests: XCTestCase {
         XCTAssertEqual(AccessPresentation.toolsText(none), "None; every tool is withheld")
     }
 }
+
+final class ScopeTestPresentationTests: XCTestCase {
+
+    func testTheTemplateIsAScopePolicy() {
+        XCTAssertTrue(ScopeTestPresentation.template.hasPrefix("package garage.ingest\n"))
+        XCTAssertTrue(ScopeTestPresentation.template.contains("exclude contains"))
+        XCTAssertTrue(ScopeTestPresentation.template.contains("include contains"))
+    }
+
+    func testTheVerdictSaysWhetherAndWhyNot() {
+        XCTAssertEqual(ScopeTestPresentation.verdict(GarageScopeTestResult(included: true)), "Indexed")
+        XCTAssertEqual(ScopeTestPresentation.verdict(GarageScopeTestResult(included: false)), "Not indexed")
+        XCTAssertEqual(
+            ScopeTestPresentation.verdict(GarageScopeTestResult(included: false, never: "it is empty")),
+            "Never indexed: it is empty"
+        )
+    }
+
+    func testEachStepNamesTheRuleThatDecided() {
+        XCTAssertEqual(
+            ScopeTestPresentation.reason(GarageScopeStep(path: "a/secrets", stage: "directory", included: false, by: ["no-secrets"])),
+            "excluded by no-secrets"
+        )
+        XCTAssertEqual(
+            ScopeTestPresentation.reason(GarageScopeStep(path: "build", stage: "directory", included: true, by: ["build-notes"], defaultReason: "excluded_dir")),
+            "included by build-notes"
+        )
+        XCTAssertEqual(
+            ScopeTestPresentation.reason(GarageScopeStep(path: "node_modules", stage: "directory", included: false, defaultReason: "excluded_dir")),
+            "the walker leaves it out (an excluded folder name)"
+        )
+        XCTAssertEqual(ScopeTestPresentation.reason(GarageScopeStep(path: "a.md", stage: "file", included: true)), "the walker takes it")
+    }
+
+    func testDecidedByNamesTheScopePolicies() {
+        XCTAssertTrue(ScopeTestPresentation.decidedBy(GarageScopeTestResult()).contains("walker"))
+        XCTAssertEqual(ScopeTestPresentation.decidedBy(GarageScopeTestResult(policies: ["scope", "more"])), "scope, more")
+    }
+}

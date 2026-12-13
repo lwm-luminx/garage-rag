@@ -16,6 +16,7 @@ use crate::pipeline::{
 };
 use crate::policy::WalkPolicy;
 use crate::scanner::{ScanOptions, Ticker, scan_source};
+use crate::scope::Scope;
 use crate::source::{ScanSummary, SourceError, SourceHost, SourceOptions, SourceRun, SourceStorage, ingest_source};
 
 static NEXT_DIR: AtomicUsize = AtomicUsize::new(1);
@@ -302,7 +303,13 @@ fn claude_jsonl_subagent_and_web_zip_scan_and_ingest() {
         "claude",
         CLAUDE_KIND,
         &tree.0,
-        &ScanOptions { include_code: false, policy: &WalkPolicy::default(), read_git: false, spotlight: None },
+        &ScanOptions {
+            include_code: false,
+            policy: &WalkPolicy::default(),
+            read_git: false,
+            spotlight: None,
+            scope: &Scope::default(),
+        },
         &mut Ticker::new(None),
     );
     assert_eq!(scan.error, None);
@@ -524,7 +531,13 @@ fn chatgpt_codex_and_branched_web_mapping_preserve_inactive_branches() {
         "chatgpt",
         CHATGPT_KIND,
         &tree.0,
-        &ScanOptions { include_code: false, policy: &WalkPolicy::default(), read_git: false, spotlight: None },
+        &ScanOptions {
+            include_code: false,
+            policy: &WalkPolicy::default(),
+            read_git: false,
+            spotlight: None,
+            scope: &Scope::default(),
+        },
         &mut Ticker::new(None),
     );
     assert_eq!(scan.item_count, 2);
@@ -655,7 +668,13 @@ fn antigravity_prefers_full_transcript_links_subagents_and_indexes_companions() 
         "ag",
         ANTIGRAVITY_KIND,
         &tree.0,
-        &ScanOptions { include_code: false, policy: &WalkPolicy::default(), read_git: false, spotlight: None },
+        &ScanOptions {
+            include_code: false,
+            policy: &WalkPolicy::default(),
+            read_git: false,
+            spotlight: None,
+            scope: &Scope::default(),
+        },
         &mut Ticker::new(None),
     );
     assert_eq!(scan.item_count, 2);

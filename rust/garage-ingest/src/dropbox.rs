@@ -28,9 +28,7 @@ use serde_json::{Map, Value, json};
 use crate::pipeline::{Context, Counters, FileCandidate, FileHost, IngestSettings, ReadOutcome, ingest_one};
 use crate::sha256;
 use crate::source::{ScanSummary, SourceError, SourceOptions, SourceRun, SourceStorage};
-use crate::walk::{
-    WalkStats, is_code_path, is_dependency_path, is_diagnostic_dir, is_diagnostic_file, is_hidden, is_indexable,
-};
+use crate::walk::{WalkStats, admit_file, admits_folders};
 
 /// The API's origin: listings, metadata, account.
 pub const API_ORIGIN: &str = "https://api.dropboxapi.com";
@@ -466,40 +464,12 @@ pub(crate) fn keep(
     let relative = path.get(root.len()..).unwrap_or(path);
     let mut parts: Vec<&str> = relative.split('/').filter(|part| !part.is_empty()).collect();
     let name = parts.pop().unwrap_or_default();
-    for directory in &parts {
-        if policy.exclude_dirs.contains(*directory) || is_hidden(directory) || directory.eq_ignore_ascii_case(".git") {
-            stats.skipped_excluded_dir += 1;
-            return false;
-        }
-        if is_diagnostic_dir(directory, policy) {
-            stats.skipped_diagnostic += 1;
-            return false;
-        }
-    }
-    if !parts.is_empty() && is_dependency_path(&format!("/{}/", parts.join("/")), policy) {
-        stats.skipped_excluded_dir += 1;
+    if !admits_folders(&parts.join("/"), policy, &[], &options.scope, stats) {
         return false;
     }
-    if is_hidden(name) {
-        return false;
-    }
-    if is_diagnostic_file(name, policy) {
-        stats.skipped_diagnostic += 1;
-        return false;
-    }
-    if !is_indexable(name, policy) {
-        stats.skipped_extension += 1;
-        return false;
-    }
-    if !options.include_code && is_code_path(name, policy) {
-        stats.skipped_code += 1;
-        return false;
-    }
-    if size == 0 {
-        return false;
-    }
-    if size > policy.max_file_bytes {
-        stats.skipped_too_large += 1;
+    let at = if parts.is_empty() { name.to_owned() } else { format!("{}/{name}", parts.join("/")) };
+    if admit_file(&at, name, policy, options.include_code, &options.scope, stats, || Some((size, 0.0, false))).is_none()
+    {
         return false;
     }
     stats.yielded += 1;
@@ -694,6 +664,7 @@ pub fn ingest_dropbox_source(
         }
     }
     run.completed = !stopped;
+    crate::source::scope_failed(&options.scope, &mut run);
     run.read_locally = read_locally;
     storage.finalize(run.completed, &run.counters, 0, 0).map_err(SourceError::Storage)?;
     Ok(run)

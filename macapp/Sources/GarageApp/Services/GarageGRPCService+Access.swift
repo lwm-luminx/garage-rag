@@ -4,7 +4,7 @@ import GarageAppExtensionKit
 import NIO
 import proto_garage_proto_swift
 
-/// The Access page's calls (docs/plans/access-policies.md) over GarageService, as the plain values of
+/// The Access page's calls (docs/plans/access-policies.md, docs/plans/ingest-scope.md) over GarageService, as the plain values of
 /// `GarageAccessBackend`, which the page's Rego editor and any editor an extension adds both use.
 extension GarageGRPCService: GarageAccessBackend {
     private func accessCall<T>(
@@ -117,6 +117,26 @@ extension GarageGRPCService: GarageAccessBackend {
             filterParams: response.filterParams,
             tools: response.tools,
             withheldTools: response.withheldTools
+        )
+    }
+
+    func testPath(source: String, path: String, directory: Bool, draft: GarageAccessPolicy?) async throws -> GarageScopeTestResult {
+        var request = Garage_TestIngestScopeRequest()
+        request.sourceSlug = source
+        request.path = path
+        request.stage = directory ? "directory" : "file"
+        if let draft {
+            request.draft = Self.message(draft)
+        }
+        let response = try await accessCall { try await $0.testIngestScope(request, callOptions: $1) }
+        return GarageScopeTestResult(
+            included: response.included,
+            steps: response.steps.map {
+                GarageScopeStep(path: $0.path, stage: $0.stage, included: $0.included, by: $0.by, defaultReason: $0.defaultReason)
+            },
+            policies: response.policies,
+            never: response.never,
+            inputJSON: response.inputJson
         )
     }
 }

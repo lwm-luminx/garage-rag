@@ -1,5 +1,7 @@
 //! Access: `garage access policies|rules|defaults …` and `garage access test`, over GarageService's
-//! access calls (`docs/plans/access-policies.md`). A change applies to the next read.
+//! access calls (`docs/plans/access-policies.md`). A change applies to the next read. The same
+//! policies hold the ingest's inclusion and exclusion rules (package `garage.ingest`,
+//! `docs/plans/ingest-scope.md`), which `garage access test-path` tries against a source's path.
 
 use std::io::Read;
 
@@ -12,8 +14,8 @@ use crate::out::{self, Table};
 
 pub static ACCESS: Group = Group {
     name: "access",
-    help: "Who may read what: Rego policies, rules and defaults, and what a caller would see.",
-    commands: &[TEST],
+    help: "Who may read what, and what is indexed: Rego policies, rules and defaults, and what a caller would see.",
+    commands: &[TEST, TEST_PATH],
     groups: &[&POLICIES, &RULES, &DEFAULTS],
 };
 
@@ -37,6 +39,18 @@ static DEFAULTS: Group = Group {
     commands: &[DEFAULTS_LIST, DEFAULTS_SET],
     groups: &[],
 };
+
+/// `--draft NAME=FILE`'s module, enabled.
+fn draft(spec: Option<&str>) -> Result<Option<proto::AccessPolicy>, Failure> {
+    let Some(spec) = spec else { return Ok(None) };
+    let (name, path) = spec.split_once('=').ok_or_else(|| Failure::usage("--draft takes NAME=FILE"))?;
+    Ok(Some(proto::AccessPolicy {
+        name: name.to_owned(),
+        rego: read_source(path)?,
+        enabled: true,
+        ..Default::default()
+    }))
+}
 
 /// A file's text, or stdin's for `-`.
 fn read_source(path: &str) -> Result<String, Failure> {
@@ -235,18 +249,7 @@ const TEST: Command = Command {
     help: "What a caller's reads would be held to (--as CALLER; --draft NAME=FILE tries an unsaved policy).",
     run: |context, parsed| {
         let caller = parsed.get("as").ok_or_else(|| Failure::usage("Missing option '--as'."))?.to_owned();
-        let draft = match parsed.get("draft") {
-            None => None,
-            Some(spec) => {
-                let (name, path) = spec.split_once('=').ok_or_else(|| Failure::usage("--draft takes NAME=FILE"))?;
-                Some(proto::AccessPolicy {
-                    name: name.to_owned(),
-                    rego: read_source(path)?,
-                    enabled: true,
-                    ..Default::default()
-                })
-            }
-        };
+        let draft = draft(parsed.get("draft"))?;
         let request = proto::TestAccessRequest {
             caller,
             transport: parsed.get("transport").unwrap_or_default().to_owned(),
@@ -283,6 +286,54 @@ const TEST: Command = Command {
                 out::echo(&format!("tools:    {}", r.tools.join(", ")));
                 out::echo(&format!("withheld: {}", r.withheld_tools.join(", ")));
             }
+        }
+        Ok(())
+    },
+};
+
+const TEST_PATH: Command = Command {
+    name: "test-path",
+    opts: &[Opt::flag("directory"), Opt::value("size"), Opt::flag("code"), Opt::value("draft"), Opt::flag("input")],
+    help: "Whether SOURCE would index PATH (below its root), and which inclusion or exclusion rule decided \
+           (--directory for a folder; --code as if the source took code; --draft NAME=FILE tries an unsaved policy; \
+           --input prints the policy's input).",
+    run: |context, parsed| {
+        let source_slug = parsed.arg(0, "SOURCE").map_err(Failure::usage)?.to_owned();
+        let path = parsed.arg(1, "PATH").map_err(Failure::usage)?.to_owned();
+        let size = match parsed.get("size") {
+            None => 0,
+            Some(text) => text.parse().map_err(|_| Failure::usage("--size takes a number of bytes"))?,
+        };
+        let request = proto::TestIngestScopeRequest {
+            source_slug,
+            path,
+            stage: if parsed.has("directory") { "directory" } else { "file" }.to_owned(),
+            draft: draft(parsed.get("draft"))?,
+            size,
+            include_code: parsed.has("code"),
+        };
+        let r = context.backend()?.call(|mut client| async move { client.test_ingest_scope(request).await })?;
+        out::echo(&format!(
+            "policies: {}",
+            if r.policies.is_empty() { "none; the walker's own rules".to_owned() } else { r.policies.join(", ") }
+        ));
+        for step in &r.steps {
+            let verdict = if step.included { "in " } else { "out" };
+            let why = if !step.by.is_empty() {
+                format!("by {}", step.by.join(", "))
+            } else if step.default_reason.is_empty() {
+                "the walker takes it".to_owned()
+            } else {
+                format!("the walker leaves it out ({})", step.default_reason)
+            };
+            out::echo(&format!("  {verdict} {} {}: {why}", step.stage, step.path));
+        }
+        if !r.never.is_empty() {
+            out::echo(&format!("never indexed: {}", r.never));
+        }
+        out::print(if r.included { "[green]indexed[/green]" } else { "[red]not indexed[/red]" });
+        if parsed.has("input") {
+            out::echo(&format!("input:\n{}", r.input_json));
         }
         Ok(())
     },

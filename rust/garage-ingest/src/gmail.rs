@@ -307,6 +307,7 @@ pub fn ingest_gmail_source(
         }
     }
     run.completed = !stopped;
+    crate::source::scope_failed(&options.scope, &mut run);
     storage.finalize(run.completed, &run.counters, 0, 0).map_err(SourceError::Storage)?;
     Ok(run)
 }

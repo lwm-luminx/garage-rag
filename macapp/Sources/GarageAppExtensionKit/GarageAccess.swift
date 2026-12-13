@@ -154,6 +154,49 @@ public struct GarageAccessTestResult: Sendable, Equatable {
     }
 }
 
+/// One question a run's walk asks on its way to a path (docs/plans/ingest-scope.md): a folder from the
+/// root down, or the item itself.
+public struct GarageScopeStep: Equatable, Sendable {
+    public var path: String
+    /// `directory` or `file`.
+    public var stage: String
+    public var included: Bool
+    /// The exclusions that matched, else the inclusions; empty: the walker's own rule decided.
+    public var by: [String]
+    /// Why the walker's own rules leave it out (`excluded_dir`, `hidden`, `code`, ...), or empty.
+    public var defaultReason: String
+
+    public init(path: String, stage: String, included: Bool, by: [String] = [], defaultReason: String = "") {
+        self.path = path
+        self.stage = stage
+        self.included = included
+        self.by = by
+        self.defaultReason = defaultReason
+    }
+}
+
+/// Whether a source would index a path, as its inclusion and exclusion rules stand
+/// (`TestIngestScope`, docs/plans/ingest-scope.md).
+public struct GarageScopeTestResult: Equatable, Sendable {
+    public var included: Bool
+    /// Each folder from the root down, then the item; stops at the first one left out.
+    public var steps: [GarageScopeStep]
+    /// The stored modules in package `garage.ingest`; empty: the walker's own rules alone.
+    public var policies: [String]
+    /// A rule no policy overrides that keeps the file out (no reader, empty, too large), or empty.
+    public var never: String
+    /// The policy's input for the last step, as pretty JSON.
+    public var inputJSON: String
+
+    public init(included: Bool = false, steps: [GarageScopeStep] = [], policies: [String] = [], never: String = "", inputJSON: String = "") {
+        self.included = included
+        self.steps = steps
+        self.policies = policies
+        self.never = never
+        self.inputJSON = inputJSON
+    }
+}
+
 /// GarageService's access calls. Each throws with the server's message (a policy that does not
 /// compile, a rule that is not one); each change applies to the next read.
 @MainActor
@@ -170,6 +213,21 @@ public protocol GarageAccessBackend: AnyObject {
     func setDefault(target: String, effect: String) async throws -> String
     /// What `caller`'s reads would be held to, with `draft` in place of the stored module of its name.
     func test(caller: String, draft: GarageAccessPolicy?) async throws -> GarageAccessTestResult
+    /// Whether the source `source` would index `path` (below its root; a folder with `directory`), with
+    /// `draft` in place of the stored module of its name.
+    func testPath(source: String, path: String, directory: Bool, draft: GarageAccessPolicy?) async throws -> GarageScopeTestResult
+}
+
+/// A backend that cannot answer `TestIngestScope` says so (an extension's test double, an older one).
+public struct GarageScopeTestUnavailable: LocalizedError {
+    public init() {}
+    public var errorDescription: String? { "Testing a path is not available here." }
+}
+
+public extension GarageAccessBackend {
+    func testPath(source: String, path: String, directory: Bool, draft: GarageAccessPolicy?) async throws -> GarageScopeTestResult {
+        throw GarageScopeTestUnavailable()
+    }
 }
 
 /// An editor an extension adds to the Access page, as a tab beside the Rego text editor.

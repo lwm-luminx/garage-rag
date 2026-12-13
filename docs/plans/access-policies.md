@@ -192,6 +192,12 @@ announces it, are its follow-ups.
 `GarageAppExtensionSet.accessEditors`. garage-enterprise's visual rule editor is one; it needs nothing
 of the app but that protocol, and edits the same rows the text editor and `garage access` do.
 
+## Inclusion and exclusion rules
+
+The same engine decides which folders and files each source indexes: stored modules in package
+`garage.ingest`, asked by every walk and scan. [Inclusion and exclusion rules in Rego](ingest-scope.md)
+is that plan.
+
 ## Not yet
 
 - The Windows app has no Access page (its sidebar has no Chat page either).

@@ -1396,6 +1396,62 @@ pub struct TestAccessRequest {
     pub draft: ::core::option::Option<AccessPolicy>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct TestIngestScopeRequest {
+    #[prost(string, tag = "1")]
+    pub source_slug: ::prost::alloc::string::String,
+    /// Below the source's root, with "/" between folders: "notes/build/plan.md".
+    #[prost(string, tag = "2")]
+    pub path: ::prost::alloc::string::String,
+    /// file (the default) | directory
+    #[prost(string, tag = "3")]
+    pub stage: ::prost::alloc::string::String,
+    /// Decide with this module in place of the stored one of the same name (or added, if none).
+    #[prost(message, optional, tag = "4")]
+    pub draft: ::core::option::Option<AccessPolicy>,
+    /// A file's size in bytes; 0: the file's own when it exists under the root, else 1.
+    #[prost(int64, tag = "5")]
+    pub size: i64,
+    /// Whether the source takes code; the run's own setting is the ingest's, not the source's.
+    #[prost(bool, tag = "6")]
+    pub include_code: bool,
+}
+/// One question the walk asks on the way to the path: each folder from the root down, then the item.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct IngestScopeStep {
+    #[prost(string, tag = "1")]
+    pub path: ::prost::alloc::string::String,
+    /// directory | file
+    #[prost(string, tag = "2")]
+    pub stage: ::prost::alloc::string::String,
+    #[prost(bool, tag = "3")]
+    pub included: bool,
+    /// The exclusions that matched, else the inclusions; empty: the walker's own rule decided.
+    #[prost(string, repeated, tag = "4")]
+    pub by: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    /// Why the walker's own rules leave it out (excluded_dir, hidden, diagnostic, dependency,
+    /// excluded_prefix, code), or empty when they take it.
+    #[prost(string, tag = "5")]
+    pub default_reason: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct TestIngestScopeResponse {
+    #[prost(bool, tag = "1")]
+    pub included: bool,
+    /// Stops at the first step left out.
+    #[prost(message, repeated, tag = "2")]
+    pub steps: ::prost::alloc::vec::Vec<IngestScopeStep>,
+    /// The stored modules in package garage.ingest; empty: the walker's own rules alone.
+    #[prost(string, repeated, tag = "3")]
+    pub policies: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    /// A rule no policy overrides, when one keeps the file out: no reader opens it, it is empty, too
+    /// large, or in a git directory. Empty otherwise.
+    #[prost(string, tag = "4")]
+    pub never: ::prost::alloc::string::String,
+    /// The policy's input for the last step, as JSON.
+    #[prost(string, tag = "5")]
+    pub input_json: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct AccessContentRule {
     #[prost(string, tag = "1")]
     pub name: ::prost::alloc::string::String,
@@ -1444,7 +1500,7 @@ pub struct BeginIngestSessionRequest {
     #[prost(bool, tag = "2")]
     pub include_code: bool,
 }
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[derive(Clone, PartialEq, ::prost::Message)]
 pub struct BeginIngestSessionResponse {
     #[prost(int64, tag = "1")]
     pub source_id: i64,
@@ -1466,6 +1522,10 @@ pub struct BeginIngestSessionResponse {
     /// Optional Spotlight MDQuery narrowing predicate from sources.config.query; empty otherwise.
     #[prost(string, tag = "10")]
     pub query: ::prost::alloc::string::String,
+    /// The enabled stored modules in package garage.ingest (docs/plans/ingest-scope.md): the
+    /// inclusion and exclusion rules the run walks with. None: the walker's own rules alone.
+    #[prost(message, repeated, tag = "11")]
+    pub scope_policies: ::prost::alloc::vec::Vec<AccessPolicy>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct PersistScanRequest {
@@ -3011,6 +3071,33 @@ pub mod garage_service_client {
                 .insert(GrpcMethod::new("garage.GarageService", "TestAccess"));
             self.inner.unary(req, path, codec).await
         }
+        /// Whether a source would take a folder or file in, as its scope policy stands (the stored
+        /// modules in package garage.ingest, docs/plans/ingest-scope.md), or with one module replaced.
+        /// Reads and writes nothing else.
+        pub async fn test_ingest_scope(
+            &mut self,
+            request: impl tonic::IntoRequest<super::TestIngestScopeRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::TestIngestScopeResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/garage.GarageService/TestIngestScope",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("garage.GarageService", "TestIngestScope"));
+            self.inner.unary(req, path, codec).await
+        }
         /// --- Database Facade for Ingest & Embed Workers ---
         pub async fn begin_ingest_session(
             &mut self,
@@ -3730,6 +3817,16 @@ pub mod garage_service_server {
             request: tonic::Request<super::TestAccessRequest>,
         ) -> std::result::Result<
             tonic::Response<super::TestAccessResponse>,
+            tonic::Status,
+        >;
+        /// Whether a source would take a folder or file in, as its scope policy stands (the stored
+        /// modules in package garage.ingest, docs/plans/ingest-scope.md), or with one module replaced.
+        /// Reads and writes nothing else.
+        async fn test_ingest_scope(
+            &self,
+            request: tonic::Request<super::TestIngestScopeRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::TestIngestScopeResponse>,
             tonic::Status,
         >;
         /// --- Database Facade for Ingest & Embed Workers ---
@@ -5920,6 +6017,52 @@ pub mod garage_service_server {
                     let inner = self.inner.clone();
                     let fut = async move {
                         let method = TestAccessSvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.unary(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
+                "/garage.GarageService/TestIngestScope" => {
+                    #[allow(non_camel_case_types)]
+                    struct TestIngestScopeSvc<T: GarageService>(pub Arc<T>);
+                    impl<
+                        T: GarageService,
+                    > tonic::server::UnaryService<super::TestIngestScopeRequest>
+                    for TestIngestScopeSvc<T> {
+                        type Response = super::TestIngestScopeResponse;
+                        type Future = BoxFuture<
+                            tonic::Response<Self::Response>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<super::TestIngestScopeRequest>,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as GarageService>::test_ingest_scope(&inner, request)
+                                    .await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = TestIngestScopeSvc(inner);
                         let codec = tonic_prost::ProstCodec::default();
                         let mut grpc = tonic::server::Grpc::new(codec)
                             .apply_compression_config(

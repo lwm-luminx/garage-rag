@@ -7,6 +7,7 @@
 //! Every walk here is `os.walk`'s: top-down, unreadable directories passed over silently, symlinked
 //! directories listed but not entered.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -14,12 +15,15 @@ use std::time::{Duration, Instant};
 use serde_json::{Map, Value, json};
 
 use crate::feed::count_feed_items;
+use crate::placeholder::is_placeholder;
 use crate::policy::WalkPolicy;
+use crate::scope::Scope;
 use crate::source::ScanSummary;
 use crate::sqlite::{Cell, Connection};
 use crate::walk::{
-    default_exclude_prefixes, expand_home, is_code_path, is_dependency_dir, is_diagnostic_dir, is_diagnostic_file,
-    is_git_dir, is_hidden, is_indexable, is_inside_git_dir, list, relative_posix, root_problem,
+    WalkStats, admit_dir, admit_file, default_exclude_prefixes, expand_home, file_mtime, is_code_path,
+    is_dependency_dir, is_diagnostic_dir, is_diagnostic_file, is_git_dir, is_hidden, is_indexable, is_inside_git_dir,
+    list, relative_posix, root_problem,
 };
 
 /// How often a scan reports its running count (`PROGRESS_INTERVAL_SECONDS`).
@@ -100,6 +104,8 @@ pub struct ScanOptions<'a> {
     /// A `spotlight` source's query and the roots it leaves to other sources; none for every other
     /// kind (and a Spotlight source then takes every document, covering nothing).
     pub spotlight: Option<&'a crate::spotlight::SpotlightOptions>,
+    /// The inclusion and exclusion rules the run will walk with, so the count is the run's.
+    pub scope: &'a Scope,
 }
 
 /// Hands the running count to a callback at most once per [`PROGRESS_INTERVAL`] (`_ProgressTicker`).
@@ -159,6 +165,7 @@ fn file_name(path: &Path) -> String {
 
 /// Indexable files in a tree (`scan_filesystem`). `exclude_prefixes` are root-relative directory
 /// prefixes (`"Library/"`) whose subtrees are not counted, as the walk skips them.
+#[allow(clippy::too_many_lines)] // the built-in walk and the scoped one side by side
 pub fn scan_filesystem(
     root: &Path,
     source_slug: &str,
@@ -188,6 +195,49 @@ pub fn scan_filesystem(
     }
 
     let (mut files, mut dirs, mut skipped_extensions) = (0_u64, 0_u64, 0_u64);
+    if !options.scope.is_builtin() {
+        // The run's own questions, asked through the walk's: the scope policy decides each folder
+        // and file with the walker's rule as its default.
+        let mut stats = WalkStats::default();
+        let mut lifted: HashSet<PathBuf> = HashSet::new();
+        os_walk(root, |parent, dirnames, filenames| {
+            dirs += 1;
+            ticker.tick(files);
+            if is_git_dir(dirnames, filenames) {
+                dirnames.clear();
+                return;
+            }
+            let relative = relative_posix(parent, root).unwrap_or_default();
+            let parent_lifted = lifted.contains(parent);
+            dirnames.retain(|name| {
+                let path = if relative == "." { name.clone() } else { format!("{relative}/{name}") };
+                match admit_dir(&path, name, policy, exclude_prefixes, parent_lifted, options.scope, &mut stats) {
+                    Some(lifts) => {
+                        if parent_lifted || lifts {
+                            lifted.insert(parent.join(name));
+                        }
+                        true
+                    }
+                    None => false,
+                }
+            });
+            for name in filenames {
+                let path = if relative == "." { name.clone() } else { format!("{relative}/{name}") };
+                let before = stats.skipped_extension;
+                let admitted = admit_file(&path, name, policy, options.include_code, options.scope, &mut stats, || {
+                    let path = parent.join(name);
+                    let metadata = fs::metadata(&path).ok()?;
+                    Some((metadata.len(), file_mtime(&metadata), is_placeholder(&path, &metadata)))
+                });
+                skipped_extensions += stats.skipped_extension - before;
+                files += u64::from(admitted.is_some());
+            }
+        });
+        result.item_count = files;
+        result.details = json_map(json!({ "files": files, "dirs": dirs, "skipped_extensions": skipped_extensions }));
+        result.duration_seconds = started.elapsed().as_secs_f64();
+        return result;
+    }
     os_walk(root, |parent, dirnames, filenames| {
         dirs += 1;
         ticker.tick(files);
@@ -498,7 +548,8 @@ mod tests {
 
     fn scan(kind: &str, root: &Path, include_code: bool) -> ScanResult {
         let policy = WalkPolicy::default();
-        let options = ScanOptions { include_code, policy: &policy, read_git: false, spotlight: None };
+        let options =
+            ScanOptions { include_code, policy: &policy, read_git: false, spotlight: None, scope: &Scope::default() };
         scan_source("s", kind, root, &options, &mut Ticker::new(None))
     }
 

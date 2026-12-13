@@ -902,6 +902,7 @@ impl GarageServiceTrait for GarageService {
             source_slugs: ctx.source_slugs,
             kind: ctx.kind,
             query: ctx.query,
+            scope_policies: access_ops::scope_policies(&client).await?,
         })
     }
 
@@ -1851,6 +1852,14 @@ impl GarageServiceTrait for GarageService {
         let client = self.client().await?;
         ok(access_ops::test(&self.access, &client, request.into_inner()).await?)
     }
+
+    async fn test_ingest_scope(
+        &self,
+        request: Request<proto::TestIngestScopeRequest>,
+    ) -> std::result::Result<Response<proto::TestIngestScopeResponse>, Status> {
+        let client = self.client().await?;
+        ok(access_ops::test_scope(&client, request.into_inner()).await?)
+    }
 }
 
 type ScanSender = mpsc::Sender<std::result::Result<proto::ScanStatus, Status>>;
@@ -1903,7 +1912,26 @@ async fn run_scan(
 ) -> std::result::Result<(), Status> {
     let mut results: Vec<ScanResult> = Vec::new();
     let mut found_before: u64 = 0;
+    // The inclusion and exclusion rules the runs will walk with, so each count is its run's.
+    let scope_modules: Vec<garage_ingest::ScopeModule> = {
+        let client = pool.get().await.map_err(ServiceError::from)?;
+        access_ops::scope_policies(&client)
+            .await?
+            .into_iter()
+            .map(|p| garage_ingest::ScopeModule { name: p.name, rego: p.rego })
+            .collect()
+    };
     for (slug, kind, root, query) in targets {
+        let scope = garage_ingest::Scope::new(
+            &scope_modules,
+            garage_ingest::ScopeSource {
+                slug: slug.clone(),
+                kind: kind.clone(),
+                root: root.to_string_lossy().into_owned(),
+                include_code,
+            },
+        )
+        .map_err(|e| Status::failed_precondition(format!("{slug}: {e}")))?;
         if tx.send(Ok(scan_progress(&slug, 0, found_before))).await.is_err() {
             return Ok(());
         }
@@ -1922,7 +1950,8 @@ async fn run_scan(
             };
             let spotlight_opts = (kind == garage_ingest::spotlight::KIND)
                 .then_some(garage_ingest::spotlight::SpotlightOptions { query });
-            let options = ScanOptions { include_code, policy, read_git: true, spotlight: spotlight_opts.as_ref() };
+            let options =
+                ScanOptions { include_code, policy, read_git: true, spotlight: spotlight_opts.as_ref(), scope: &scope };
             scan_source(&scanned_slug, &kind, &root, &options, &mut Ticker::new(Some(&mut report)))
         })
         .await

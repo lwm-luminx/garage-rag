@@ -1070,6 +1070,7 @@ dependencies = [
  "libc",
  "messages-markdown",
  "regex",
+ "regorus",
  "serde_json",
  "zip",
 ]

@@ -30,7 +30,7 @@
 
 use std::fs;
 use std::ops::ControlFlow;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use garage_spotlight::index::{self, IndexedItem, Value as IndexValue};
@@ -41,11 +41,9 @@ use crate::pipeline::{
 };
 use crate::policy::WalkPolicy;
 use crate::scanner::{ScanOptions, ScanResult, Ticker};
+use crate::scope::Scope;
 use crate::source::{SourceHost, SourceRun, SourceStorage, microsecond_mtime};
-use crate::walk::{
-    Candidate, WalkOptions, WalkStats, consider, expand_home, is_dependency_path, is_diagnostic_dir, is_hidden,
-    relative_posix,
-};
+use crate::walk::{Candidate, WalkOptions, WalkStats, admits_folders, consider, expand_home, relative_posix};
 
 /// The kind's name.
 pub const KIND: &str = "spotlight";
@@ -131,35 +129,6 @@ pub fn private_path(path: &Path, root: &Path, home: Option<&Path>) -> bool {
     path.starts_with(&library) && !root.starts_with(&library)
 }
 
-/// Why the walk would not have gone into the folder holding `path` (below `root`): a hidden,
-/// excluded or diagnostic folder, a package cache, or one of the root's excluded prefixes. The walk's
-/// counter for it is moved.
-fn pruned(path: &Path, root: &Path, policy: &WalkPolicy, prefixes: &[String], stats: &mut WalkStats) -> bool {
-    let Some(parent) = path.parent() else { return true };
-    let Ok(relative) = parent.strip_prefix(root) else { return true };
-    for component in relative.components() {
-        let Component::Normal(name) = component else { continue };
-        let name = name.to_string_lossy();
-        if policy.exclude_dirs.contains(name.as_ref()) || is_hidden(&name) {
-            stats.skipped_excluded_dir += 1;
-            return true;
-        }
-        if is_diagnostic_dir(&name, policy) {
-            stats.skipped_diagnostic += 1;
-            return true;
-        }
-    }
-    let relative = relative_posix(parent, root).unwrap_or_default();
-    if relative != "."
-        && (is_dependency_path(&format!("/{relative}/"), policy)
-            || prefixes.iter().any(|prefix| format!("{relative}/").starts_with(prefix.as_str())))
-    {
-        stats.skipped_excluded_dir += 1;
-        return true;
-    }
-    false
-}
-
 /// Filters `items` returned by Spotlight through privacy rules and the walk policy under `root`
 /// (with `real_root` and `home` resolved).
 #[allow(clippy::too_many_arguments)]
@@ -171,11 +140,12 @@ pub fn filter_items(
     policy: &WalkPolicy,
     include_code: bool,
     exclude_prefixes: &[String],
+    scope: &Scope,
     stats: &mut WalkStats,
     listed: &mut Listed,
 ) -> Vec<Candidate> {
     let effective_policy = policy_with_importers(policy);
-    let walk_options = WalkOptions { include_code, exclude_prefixes: Vec::new() };
+    let walk_options = WalkOptions { include_code, exclude_prefixes: Vec::new(), scope: scope.clone() };
     let mut found = Vec::new();
     for item in items {
         let Ok(relative) = item.path.strip_prefix(real_root) else { continue };
@@ -188,15 +158,18 @@ pub fn filter_items(
             continue;
         }
         let path = root.join(relative);
-        if pruned(&path, root, &effective_policy, exclude_prefixes, stats) {
+        let Some(parent) = path.parent().and_then(|parent| relative_posix(parent, root)) else { continue };
+        if !admits_folders(&parent, &effective_policy, exclude_prefixes, scope, stats) {
             continue;
         }
         if fs::metadata(&path).is_ok_and(|metadata| metadata.is_dir()) {
             continue;
         }
-        let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else { continue };
+        let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else { continue };
         stats.files_seen += 1;
-        if let Some(candidate) = consider(parent, &name.to_string_lossy(), &effective_policy, &walk_options, stats) {
+        if let Some(candidate) =
+            consider(folder, &parent, &name.to_string_lossy(), &effective_policy, &walk_options, stats)
+        {
             stats.yielded += 1;
             found.push(candidate);
         }
@@ -212,12 +185,14 @@ pub fn filter_items(
 /// # Errors
 ///
 /// Why the index could not be searched (not a Mac, a query it cannot parse, a refusal).
+#[allow(clippy::too_many_arguments)] // the walk's rules, then Spotlight's, then the scope's
 pub fn candidates(
     root: &Path,
     policy: &WalkPolicy,
     include_code: bool,
     exclude_prefixes: &[String],
     spotlight: &SpotlightOptions,
+    scope: &Scope,
     stats: &mut WalkStats,
     listed: &mut Listed,
 ) -> Result<Vec<Candidate>, String> {
@@ -225,7 +200,18 @@ pub fn candidates(
     let real_root = real(&root);
     let home = home();
     let items = index::search(&real_root, &index::query_string(spotlight.query.as_deref()))?;
-    Ok(filter_items(&root, &real_root, home.as_deref(), &items, policy, include_code, exclude_prefixes, stats, listed))
+    Ok(filter_items(
+        &root,
+        &real_root,
+        home.as_deref(),
+        &items,
+        policy,
+        include_code,
+        exclude_prefixes,
+        scope,
+        stats,
+        listed,
+    ))
 }
 
 /// Counts a Spotlight source's files as a run will see them (`scan_source` for this kind). An index
@@ -243,8 +229,16 @@ pub fn scan_spotlight(
     let mut result = ScanResult::new(source_slug, KIND, root, "files");
     let mut stats = WalkStats::default();
     let mut listed = Listed::default();
-    match candidates(root, options.policy, options.include_code, exclude_prefixes, &spotlight, &mut stats, &mut listed)
-    {
+    match candidates(
+        root,
+        options.policy,
+        options.include_code,
+        exclude_prefixes,
+        &spotlight,
+        options.scope,
+        &mut stats,
+        &mut listed,
+    ) {
         Ok(found) => {
             result.item_count = found.len() as u64;
             ticker.report_count(result.item_count);
@@ -280,6 +274,7 @@ fn json_map(value: Value) -> Map<String, Value> {
 /// # Errors
 ///
 /// Why the index could not be searched.
+#[allow(clippy::too_many_arguments)]
 pub fn ingest_spotlight_source(
     host: &mut dyn SourceHost,
     storage: &mut dyn SourceStorage,
@@ -287,12 +282,14 @@ pub fn ingest_spotlight_source(
     include_code: bool,
     limit: Option<u64>,
     spotlight: &SpotlightOptions,
+    scope: &Scope,
     run: &mut SourceRun,
 ) -> Result<bool, String> {
     let root = &context.source.root;
     let prefixes = crate::walk::default_exclude_prefixes(&expand_home(root));
     let mut listed = Listed::default();
-    let found = candidates(root, context.policy, include_code, &prefixes, spotlight, &mut run.walk_stats, &mut listed)?;
+    let found =
+        candidates(root, context.policy, include_code, &prefixes, spotlight, scope, &mut run.walk_stats, &mut listed)?;
     Ok(ingest_candidates(host, storage, context, &found, limit, &|path| index::attributes(&real(path)), run))
 }
 

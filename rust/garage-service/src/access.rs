@@ -242,6 +242,7 @@ pub const READ_PATHS: &[(&str, ReadPath)] = &[
     ("ListAccessDefaults", ReadPath::NotARead),
     ("SetAccessDefault", ReadPath::NotARead),
     ("TestAccess", ReadPath::NotARead),
+    ("TestIngestScope", ReadPath::NotARead),
     ("BeginIngestSession", ReadPath::NotARead),
     ("PersistScan", ReadPath::NotARead),
     ("CheckDocumentStat", ReadPath::NotARead),

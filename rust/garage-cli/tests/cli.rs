@@ -159,6 +159,8 @@ fn exercise(database_url: &str) {
     assert!(shown.contains("marrowgate-lighthouse"), "{shown}");
     assert!(shown.contains("1."), "{shown}");
 
+    scope_policy(&scratch);
+
     let shown = ok(&garage(&scratch, &["stats"]), "stats");
     assert!(shown.contains("documents"), "{shown}");
     assert!(shown.contains("sources"), "{shown}");
@@ -168,6 +170,40 @@ fn exercise(database_url: &str) {
     assert!(text(&output).contains("No such command"), "{}", text(&output));
 
     mcp_over_stdio(&scratch);
+}
+
+/// An exclusion rule (package garage.ingest, docs/plans/ingest-scope.md) saved with `garage access`
+/// keeps a file out of the next run, so the reconcile after it removes its document; `test-path` says
+/// why, and removing the rule brings the file back.
+fn scope_policy(scratch: &Scratch) {
+    let rule = scratch.config.with_file_name("scope.rego");
+    std::fs::write(
+        &rule,
+        "package garage.ingest\n\nexclude contains \"no-lighthouses\" if contains(input.name, \"lighthouse\")\n",
+    )
+    .unwrap();
+    let shown = ok(&garage(scratch, &["access", "policies", "put", "scope", rule.to_str().unwrap()]), "policies put");
+    assert!(shown.contains("saved"), "{shown}");
+    let shown =
+        ok(&garage(scratch, &["access", "test-path", "fixtures", "marrowgate-lighthouse.txt"]), "access test-path");
+    assert!(shown.contains("no-lighthouses") && shown.contains("not indexed"), "{shown}");
+    let shown = ok(&garage(scratch, &["access", "test-path", "fixtures", "quillon-bridge.md"]), "test-path");
+    assert!(shown.contains("indexed") && !shown.contains("not indexed"), "{shown}");
+
+    ok(&garage(scratch, &["ingest", "--source", "fixtures"]), "ingest with the exclusion");
+    // The run did not see the file, so the reconcile after it removes its document.
+    let shown = ok(
+        &garage(scratch, &["reconcile", "--source", "fixtures", "--apply", "--force"]),
+        "reconcile after the exclusion",
+    );
+    assert!(shown.contains("deleted 1 of"), "{shown}");
+    let shown = ok(&garage(scratch, &["search", "lighthouse", "--mode", "fts", "--limit", "3"]), "search");
+    assert!(!shown.contains("marrowgate-lighthouse"), "{shown}");
+
+    ok(&garage(scratch, &["access", "policies", "remove", "scope"]), "policies remove");
+    ok(&garage(scratch, &["ingest", "--source", "fixtures"]), "ingest without it");
+    let shown = ok(&garage(scratch, &["search", "lighthouse", "--mode", "fts", "--limit", "3"]), "search");
+    assert!(shown.contains("marrowgate-lighthouse"), "{shown}");
 }
 
 /// `garage-mcp` answers `initialize`, lists its tools and runs `rag_stats` over stdio.

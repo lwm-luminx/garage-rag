@@ -158,6 +158,9 @@ pub struct SourceOptions {
     pub local_folder: Option<PathBuf>,
     /// A `spotlight` source: list files through the Spotlight index and link existing documents as additional.
     pub spotlight: Option<crate::spotlight::SpotlightOptions>,
+    /// The inclusion and exclusion rules (`docs/plans/ingest-scope.md`); the default is the walker's
+    /// rules alone.
+    pub scope: crate::scope::Scope,
 }
 
 /// `st_mtime` as Python's walker hands it on: through `datetime.fromtimestamp(..., UTC).timestamp()`,
@@ -238,16 +241,21 @@ pub fn ingest_source(
             options.include_code,
             options.limit,
             spotlight,
+            &options.scope,
             &mut run,
         )
         .map_err(SourceError::Unavailable)?;
+        scope_failed(&options.scope, &mut run);
         finalize(storage, host, &run)?;
         return Ok(run);
     }
 
     let root = &context.source.root;
-    let walk_options =
-        WalkOptions { include_code: options.include_code, exclude_prefixes: default_exclude_prefixes(root) };
+    let walk_options = WalkOptions {
+        include_code: options.include_code,
+        exclude_prefixes: default_exclude_prefixes(root),
+        scope: options.scope.clone(),
+    };
     let walked = walk_while(root, context.policy, &walk_options, &mut run.walk_stats, |found| {
         let candidate = FileCandidate {
             uri: found.path.to_string_lossy().into_owned(),
@@ -277,8 +285,18 @@ pub fn ingest_source(
         ControlFlow::Continue(())
     });
     run.completed = walked != Walked::Stopped;
+    scope_failed(&options.scope, &mut run);
     finalize(storage, host, &run)?;
     Ok(run)
+}
+
+/// A scope policy that failed to decide during the walk left something out that it may not have
+/// meant to: the run is noted and not complete, so nothing is reconciled away on its account.
+pub(crate) fn scope_failed(scope: &crate::scope::Scope, run: &mut SourceRun) {
+    if let Some(failure) = scope.failure() {
+        run.counters.note_error(failure);
+        run.completed = false;
+    }
 }
 
 #[cfg(test)]

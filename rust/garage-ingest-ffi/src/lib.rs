@@ -20,6 +20,7 @@ use garage_ingest::pipeline::{
     ReadOutcome, SourceInfo, Storage,
 };
 use garage_ingest::scanner::{ScanOptions, Ticker, scan_source};
+use garage_ingest::scope::{Scope, ScopeModule, ScopeSource};
 use garage_ingest::source::{self, ScanSummary, SourceError, SourceHost, SourceOptions};
 use garage_ingest::spotlight::SpotlightOptions;
 use garage_ingest::{
@@ -84,6 +85,26 @@ fn root(request: &Map<String, Value>) -> Result<PathBuf, String> {
         .ok_or_else(|| "the request has no \"root\" string".to_owned())
 }
 
+/// The request's `"scope_policies"` (`[{"name", "rego"}]`, the stored modules a run walks with,
+/// `docs/plans/ingest-scope.md`) for `source`; none: the walker's own rules.
+fn request_scope(request: &Map<String, Value>, source: ScopeSource) -> Result<Scope, String> {
+    let modules = match request.get("scope_policies") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| {
+                let field = |key: &str| item.get(key).and_then(Value::as_str).map(str::to_owned);
+                Ok(ScopeModule {
+                    name: field("name").ok_or("a scope policy has no \"name\"")?,
+                    rego: field("rego").ok_or("a scope policy has no \"rego\"")?,
+                })
+            })
+            .collect::<Result<_, String>>()?,
+        Some(_) => return Err("\"scope_policies\" is not a list".to_owned()),
+    };
+    Scope::new(&modules, source).map_err(|error| error.to_string())
+}
+
 fn walk(request: &Map<String, Value>) -> Outcome {
     let root = root(request)?;
     let policy = walk_policy(request)?;
@@ -100,7 +121,13 @@ fn walk(request: &Map<String, Value>) -> Outcome {
             .collect::<Result<_, _>>()?,
         Some(_) => return Err("\"exclude_prefixes\" is not a list or \"default\"".to_owned()),
     };
-    let options = WalkOptions { include_code, exclude_prefixes };
+    let source = ScopeSource {
+        slug: request.get("source_slug").and_then(Value::as_str).unwrap_or_default().to_owned(),
+        kind: request.get("kind").and_then(Value::as_str).unwrap_or("filesystem").to_owned(),
+        root: root.to_string_lossy().into_owned(),
+        include_code,
+    };
+    let options = WalkOptions { include_code, exclude_prefixes, scope: request_scope(request, source)? };
     let mut stats = WalkStats::default();
     let mut candidates = Vec::new();
     let walked = garage_ingest::walk(&root, &policy, &options, &mut stats, |candidate| {
@@ -704,11 +731,22 @@ fn scan(request: &Map<String, Value>) -> Outcome {
         policy = garage_ingest::spotlight::policy_with_importers(&policy);
         spotlight_options(request)
     });
+    let include_code = request.get("include_code").and_then(Value::as_bool).unwrap_or(false);
+    let scope = request_scope(
+        request,
+        ScopeSource {
+            slug: slug.to_owned(),
+            kind: kind.to_owned(),
+            root: root(request)?.to_string_lossy().into_owned(),
+            include_code,
+        },
+    )?;
     let options = ScanOptions {
-        include_code: request.get("include_code").and_then(Value::as_bool).unwrap_or(false),
+        include_code,
         policy: &policy,
         read_git: request.get("read_git").and_then(Value::as_bool).unwrap_or(true),
         spotlight: spotlight.as_ref(),
+        scope: &scope,
     };
     Ok(scan_source(slug, kind, Path::new(&root(request)?), &options, &mut Ticker::new(None)).to_json())
 }
@@ -739,6 +777,7 @@ fn local_folder(request: &Map<String, Value>, kind: &str) -> Option<PathBuf> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn session_spotlight_and_scan(
     request: &Map<String, Value>,
     slug: &str,
@@ -747,6 +786,7 @@ fn session_spotlight_and_scan(
     session_query: &str,
     policy: &mut WalkPolicy,
     include_code: bool,
+    scope: &Scope,
 ) -> Result<(bool, Option<SpotlightOptions>, ScanSummary), String> {
     let is_spotlight = kind == garage_ingest::spotlight::KIND;
     let spotlight_opts = is_spotlight.then(|| {
@@ -763,6 +803,7 @@ fn session_spotlight_and_scan(
             policy,
             read_git: request.get("read_git").and_then(Value::as_bool).unwrap_or(false),
             spotlight: spotlight_opts.as_ref(),
+            scope,
         };
         scan_source(slug, kind, Path::new(root), &scan_options, &mut Ticker::new(None)).summary()
     };
@@ -771,6 +812,7 @@ fn session_spotlight_and_scan(
 
 /// `BeginIngestSession`, the scan, then [`source::ingest_source`] with the host `make_host` builds for
 /// the source's root; `finish` adds what the host has to say to the reply.
+#[allow(clippy::too_many_lines)] // one source's run, from its session to its summary
 fn run_source_with<H: SourceHost>(
     request: &Map<String, Value>,
     make_host: impl FnOnce(PathBuf, &ScanSummary, bool) -> H,
@@ -787,6 +829,7 @@ fn run_source_with<H: SourceHost>(
         session_kind: None,
         local_folder: None,
         spotlight: None,
+        scope: Scope::default(),
     };
     let settings = ingest_settings(request.get("settings"))?;
     let identity = identity(request)?;
@@ -801,6 +844,20 @@ fn run_source_with<H: SourceHost>(
     };
 
     let session = facade::begin_session(&connection, slug, options.include_code).map_err(|error| error.to_string())?;
+    // The stored inclusion and exclusion rules, as GarageService handed them to this run; a module
+    // that does not compile fails the run before anything is walked.
+    let modules: Vec<ScopeModule> = session
+        .scope_policies
+        .iter()
+        .map(|policy| ScopeModule { name: policy.name.clone(), rego: policy.rego.clone() })
+        .collect();
+    let scope_source = ScopeSource {
+        slug: session.slug.clone(),
+        kind: session.kind.clone(),
+        root: session.root.clone(),
+        include_code: options.include_code,
+    };
+    options.scope = Scope::new(&modules, scope_source).map_err(|error| format!("{slug}: {error}"))?;
     let (is_spotlight, spotlight_opts, scan) = session_spotlight_and_scan(
         request,
         slug,
@@ -809,6 +866,7 @@ fn run_source_with<H: SourceHost>(
         &session.query,
         &mut policy,
         options.include_code,
+        &options.scope,
     )?;
     let source = source_info(Some(&json!({
         "root": session.root, "default_class": session.default_class, "default_trust": session.default_trust,

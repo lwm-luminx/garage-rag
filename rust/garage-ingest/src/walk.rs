@@ -13,6 +13,7 @@ use std::path::{Component, Path, PathBuf};
 use crate::fnmatch::fnmatch;
 use crate::placeholder::is_placeholder;
 use crate::policy::{DROPBOX_EXCLUDED_PREFIXES, WalkPolicy};
+use crate::scope::{Item, Scope, Skip, Stage, Verdict};
 
 /// One file the walker considers worth looking at.
 #[derive(Debug, Clone, PartialEq)]
@@ -38,11 +39,14 @@ pub struct WalkStats {
     pub skipped_diagnostic: u64,
     pub placeholders: u64,
     pub unreadable: u64,
+    /// Folders and files the scope policy left out that the walker's own rules would have taken
+    /// (`docs/plans/ingest-scope.md`).
+    pub skipped_policy: u64,
 }
 
 impl WalkStats {
     /// Each count under its Python name, in `WalkStats`'s field order.
-    pub fn fields(&self) -> [(&'static str, u64); 10] {
+    pub fn fields(&self) -> [(&'static str, u64); 11] {
         [
             ("dirs", self.dirs),
             ("files_seen", self.files_seen),
@@ -54,6 +58,7 @@ impl WalkStats {
             ("skipped_diagnostic", self.skipped_diagnostic),
             ("placeholders", self.placeholders),
             ("unreadable", self.unreadable),
+            ("skipped_policy", self.skipped_policy),
         ]
     }
 }
@@ -76,6 +81,9 @@ pub struct WalkOptions {
     pub include_code: bool,
     /// Subtrees below the root, as POSIX prefixes ending in `/`, to skip with everything in them.
     pub exclude_prefixes: Vec<String>,
+    /// The inclusion and exclusion rules asked about each folder and file; the default is the walker's
+    /// rules alone.
+    pub scope: Scope,
 }
 
 fn name_matches_any(name: &str, patterns: &[String]) -> bool {
@@ -276,7 +284,7 @@ pub fn default_exclude_prefixes(root: &Path) -> Vec<String> {
 }
 
 #[cfg(unix)]
-fn mtime(metadata: &Metadata) -> f64 {
+pub(crate) fn file_mtime(metadata: &Metadata) -> f64 {
     use std::os::unix::fs::MetadataExt;
     // As CPython computes st_mtime: seconds plus nanoseconds times 1e-9, in doubles.
     #[allow(clippy::cast_precision_loss)]
@@ -287,7 +295,7 @@ fn mtime(metadata: &Metadata) -> f64 {
 }
 
 #[cfg(not(unix))]
-fn mtime(metadata: &Metadata) -> f64 {
+pub(crate) fn file_mtime(metadata: &Metadata) -> f64 {
     metadata
         .modified()
         .ok()
@@ -344,6 +352,10 @@ pub fn walk(
 
 /// [`walk`], which `visit` may stop, as breaking out of Python's walk generator does: the files after
 /// the one it stops on are neither visited nor counted.
+///
+/// With a scope policy (`options.scope`), each folder is asked about before it is entered and each
+/// file before it is yielded, with the walker's own rule as the default; the run's caller checks
+/// [`Scope::failure`] afterwards.
 pub fn walk_while(
     root: &Path,
     policy: &WalkPolicy,
@@ -355,8 +367,11 @@ pub fn walk_while(
     if is_inside_git_dir(&root) {
         return Walked::InsideGitDir;
     }
-    let mut stack = vec![root.clone()];
-    while let Some(current) = stack.pop() {
+    let builtin = options.scope.is_builtin();
+    // Each folder with whether a folder above it was included over a path rule, which lifts those
+    // rules below it.
+    let mut stack = vec![(root.clone(), false)];
+    while let Some((current, lifted)) = stack.pop() {
         let Ok(listing) = list(&current) else {
             stats.unreadable += 1;
             continue;
@@ -364,23 +379,33 @@ pub fn walk_while(
         stats.dirs += 1;
         let dirnames: Vec<String> = listing.dirs.iter().map(|(name, _)| name.clone()).collect();
 
-        if is_git_dir(&dirnames, &listing.files) || is_dependency_dir(&current, &root, policy) {
+        if is_git_dir(&dirnames, &listing.files) || (builtin && is_dependency_dir(&current, &root, policy)) {
             stats.skipped_excluded_dir += 1;
             continue;
         }
+        let relative = relative_posix(&current, &root).unwrap_or_default();
 
-        let mut kept: Vec<(String, bool)> = Vec::new();
+        let mut kept: Vec<(String, bool, bool)> = Vec::new();
         for (name, symlink) in listing.dirs {
-            if policy.exclude_dirs.contains(&name) || is_hidden(&name) {
-                stats.skipped_excluded_dir += 1;
-            } else if is_diagnostic_dir(&name, policy) {
-                stats.skipped_diagnostic += 1;
-            } else {
-                kept.push((name, symlink));
+            if builtin {
+                if policy.exclude_dirs.contains(&name) || is_hidden(&name) {
+                    stats.skipped_excluded_dir += 1;
+                } else if is_diagnostic_dir(&name, policy) {
+                    stats.skipped_diagnostic += 1;
+                } else {
+                    kept.push((name, symlink, false));
+                }
+                continue;
+            }
+            let path = if relative == "." { name.clone() } else { format!("{relative}/{name}") };
+            if let Some(lifts) =
+                admit_dir(&path, &name, policy, &options.exclude_prefixes, lifted, &options.scope, stats)
+            {
+                kept.push((name, symlink, lifted || lifts));
             }
         }
 
-        if !options.exclude_prefixes.is_empty() {
+        if builtin && !options.exclude_prefixes.is_empty() {
             let relative = relative_posix(&current, &root).map(|relative| relative + "/").unwrap_or_default();
             if !relative.is_empty()
                 && options.exclude_prefixes.iter().any(|prefix| relative.starts_with(prefix.as_str()))
@@ -391,7 +416,7 @@ pub fn walk_while(
 
         for name in &listing.files {
             stats.files_seen += 1;
-            if let Some(candidate) = consider(&current, name, policy, options, stats) {
+            if let Some(candidate) = consider(&current, &relative, name, policy, options, stats) {
                 stats.yielded += 1;
                 if visit(candidate).is_break() {
                     return Walked::Stopped;
@@ -400,44 +425,130 @@ pub fn walk_while(
         }
 
         // Descend in listing order: the stack pops the last pushed first.
-        for (name, symlink) in kept.into_iter().rev() {
+        for (name, symlink, lifted) in kept.into_iter().rev() {
             if !symlink {
-                stack.push(current.join(name));
+                stack.push((current.join(name), lifted));
             }
         }
     }
     Walked::Walked
 }
 
-pub(crate) fn consider(
-    dir: &Path,
+/// Why the walker's own rules would not enter the folder `name` at `path` below the root (`lifted`:
+/// a folder above it was included over a path rule, so those no longer apply).
+pub(crate) fn dir_skip(name: &str, path: &str, policy: &WalkPolicy, prefixes: &[String], lifted: bool) -> Option<Skip> {
+    if policy.exclude_dirs.contains(name) {
+        Some(Skip::ExcludedDir)
+    } else if is_hidden(name) {
+        Some(Skip::Hidden)
+    } else if is_diagnostic_dir(name, policy) {
+        Some(Skip::Diagnostic)
+    } else if lifted {
+        None
+    } else if is_dependency_path(&format!("/{path}/"), policy) {
+        Some(Skip::Dependency)
+    } else if prefixes.iter().any(|prefix| format!("{path}/").starts_with(prefix.as_str())) {
+        Some(Skip::ExcludedPrefix)
+    } else {
+        None
+    }
+}
+
+/// Whether the scope policy lets the walk into the folder `name` at `path` below the root, counting
+/// it into `stats` when not; Some says whether entering it lifts the path rules below it. A git
+/// directory is never entered, whatever the policy says.
+pub(crate) fn admit_dir(
+    path: &str,
     name: &str,
     policy: &WalkPolicy,
-    options: &WalkOptions,
+    prefixes: &[String],
+    lifted: bool,
+    scope: &Scope,
     stats: &mut WalkStats,
-) -> Option<Candidate> {
-    if is_hidden(name) {
+) -> Option<bool> {
+    if name.eq_ignore_ascii_case(".git") {
+        stats.skipped_excluded_dir += 1;
         return None;
     }
-    if is_diagnostic_file(name, policy) {
-        stats.skipped_diagnostic += 1;
-        return None;
+    let skip = dir_skip(name, path, policy, prefixes, lifted);
+    if scope.decide(&Item::directory(path, skip)).included {
+        return Some(skip.is_some_and(Skip::by_path));
+    }
+    match skip {
+        Some(Skip::Diagnostic) => stats.skipped_diagnostic += 1,
+        Some(_) => stats.skipped_excluded_dir += 1,
+        None => stats.skipped_policy += 1,
+    }
+    None
+}
+
+/// Whether every folder of `parent` (below the root, `/` between folders, "" or "." for the root
+/// itself) would be entered by the walk, counting the first one it would not into `stats`: what the
+/// sources that list files rather than walk folders (Spotlight, the cloud sources) ask of each file.
+pub(crate) fn admits_folders(
+    parent: &str,
+    policy: &WalkPolicy,
+    prefixes: &[String],
+    scope: &Scope,
+    stats: &mut WalkStats,
+) -> bool {
+    let parts: Vec<&str> = parent.split('/').filter(|part| !part.is_empty() && *part != ".").collect();
+    let mut lifted = false;
+    for (index, name) in parts.iter().enumerate() {
+        let path = parts[..=index].join("/");
+        match admit_dir(&path, name, policy, prefixes, lifted, scope, stats) {
+            Some(lifts) => lifted |= lifts,
+            None => return false,
+        }
+    }
+    true
+}
+
+/// Whether a file named `name` at `path` below the root is one the walk yields, the scope policy
+/// asked when there is one: the hard rules first (no reader, empty, too large), which no policy
+/// overrides, then the walker's rules as the policy's default. `stat` gives its size and mtime, and is
+/// only called once the hard rules on the name have passed; None: it cannot be read.
+pub(crate) fn admit_file(
+    path: &str,
+    name: &str,
+    policy: &WalkPolicy,
+    include_code: bool,
+    scope: &Scope,
+    stats: &mut WalkStats,
+    stat: impl FnOnce() -> Option<(u64, f64, bool)>,
+) -> Option<(u64, f64, bool)> {
+    let code = is_code_path(name, policy);
+    let skip = if is_hidden(name) {
+        Some(Skip::Hidden)
+    } else if is_diagnostic_file(name, policy) {
+        Some(Skip::Diagnostic)
+    } else if !include_code && code {
+        Some(Skip::Code)
+    } else {
+        None
+    };
+    if scope.is_builtin() {
+        match skip {
+            Some(Skip::Hidden) => return None,
+            Some(Skip::Diagnostic) => {
+                stats.skipped_diagnostic += 1;
+                return None;
+            }
+            _ => {}
+        }
     }
     if !is_indexable(name, policy) {
         stats.skipped_extension += 1;
         return None;
     }
-    if !options.include_code && is_code_path(name, policy) {
+    if scope.is_builtin() && skip == Some(Skip::Code) {
         stats.skipped_code += 1;
         return None;
     }
-    let path = dir.join(name);
-    let Ok(metadata) = fs::metadata(&path) else {
+    let Some((size, mtime, placeholder)) = stat() else {
         stats.unreadable += 1;
         return None;
     };
-    let placeholder = is_placeholder(&path, &metadata);
-    let size = metadata.len();
     if placeholder {
         stats.placeholders += 1;
     } else if size == 0 {
@@ -446,7 +557,132 @@ pub(crate) fn consider(
         stats.skipped_too_large += 1;
         return None;
     }
-    Some(Candidate { path, size, mtime: mtime(&metadata), placeholder })
+    if scope.decide(&Item::file(path, size, mtime, code, skip)).included {
+        return Some((size, mtime, placeholder));
+    }
+    match skip {
+        Some(Skip::Hidden) => {}
+        Some(Skip::Diagnostic) => stats.skipped_diagnostic += 1,
+        Some(Skip::Code) => stats.skipped_code += 1,
+        _ => stats.skipped_policy += 1,
+    }
+    None
+}
+
+/// One question of a [`trace`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct TraceStep {
+    /// Below the root, `/` between folders.
+    pub path: String,
+    pub stage: Stage,
+    pub verdict: Verdict,
+    /// Why the walker's own rules leave it out; None: they take it.
+    pub skip: Option<Skip>,
+}
+
+/// The questions a walk asks on its way to one folder or file, for an editor's Test panel.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Trace {
+    /// Each folder from the root down, then the item; it stops at the first one left out.
+    pub steps: Vec<TraceStep>,
+    /// A rule no policy overrides that keeps the item out, when one does.
+    pub never: Option<String>,
+    /// The policy's input for the last step asked.
+    pub input: serde_json::Value,
+}
+
+impl Trace {
+    /// Whether the walk would take the item in.
+    pub fn included(&self) -> bool {
+        self.never.is_none() && self.steps.last().is_some_and(|step| step.verdict.included)
+    }
+}
+
+/// The questions the walk would ask on its way to `path` (below the root, `/` between folders) of a
+/// `stage`, `size` bytes for a file, with `scope`'s answers, as [`walk_while`] asks them.
+///
+/// # Errors
+///
+/// The policy cannot decide one of them.
+pub fn trace(
+    path: &str,
+    stage: Stage,
+    size: u64,
+    policy: &WalkPolicy,
+    options: &WalkOptions,
+) -> Result<Trace, crate::scope::ScopeError> {
+    let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty() && *part != ".").collect();
+    let folders = if stage == Stage::File { parts.len().saturating_sub(1) } else { parts.len() };
+    let scope = &options.scope;
+    let mut trace = Trace { steps: Vec::new(), never: None, input: serde_json::Value::Null };
+    let mut lifted = false;
+    for index in 0..folders {
+        let (name, at) = (parts[index], parts[..=index].join("/"));
+        if name.eq_ignore_ascii_case(".git") {
+            trace.never = Some("it is in a git directory".to_owned());
+            return Ok(trace);
+        }
+        let skip = dir_skip(name, &at, policy, &options.exclude_prefixes, lifted);
+        let item = Item::directory(&at, skip);
+        let verdict = scope.try_decide(&item)?;
+        trace.input = crate::scope::input(scope.source(), &item);
+        let included = verdict.included;
+        trace.steps.push(TraceStep { path: at, stage: Stage::Directory, verdict, skip });
+        if !included {
+            return Ok(trace);
+        }
+        lifted |= skip.is_some_and(Skip::by_path);
+    }
+    if stage == Stage::Directory {
+        return Ok(trace);
+    }
+    let Some(name) = parts.last() else {
+        trace.never = Some("no file named".to_owned());
+        return Ok(trace);
+    };
+    if !is_indexable(name, policy) {
+        trace.never = Some("no reader opens a file of its kind".to_owned());
+    } else if size == 0 {
+        trace.never = Some("it is empty".to_owned());
+    } else if size > policy.max_file_bytes {
+        trace.never = Some(format!("it is larger than {} bytes", policy.max_file_bytes));
+    }
+    let code = is_code_path(name, policy);
+    let skip = if is_hidden(name) {
+        Some(Skip::Hidden)
+    } else if is_diagnostic_file(name, policy) {
+        Some(Skip::Diagnostic)
+    } else if !options.include_code && code {
+        Some(Skip::Code)
+    } else {
+        None
+    };
+    let at = parts.join("/");
+    let item = Item::file(&at, size, 0.0, code, skip);
+    let verdict = scope.try_decide(&item)?;
+    trace.input = crate::scope::input(scope.source(), &item);
+    trace.steps.push(TraceStep { path: at, stage: Stage::File, verdict, skip });
+    Ok(trace)
+}
+
+/// The candidate for the file `name` in `dir` (at `relative` below the root, "." for the root itself),
+/// when the walk yields it.
+pub(crate) fn consider(
+    dir: &Path,
+    relative: &str,
+    name: &str,
+    policy: &WalkPolicy,
+    options: &WalkOptions,
+    stats: &mut WalkStats,
+) -> Option<Candidate> {
+    let path = dir.join(name);
+    let at = if relative == "." || relative.is_empty() { name.to_owned() } else { format!("{relative}/{name}") };
+    let (size, mtime, placeholder) =
+        admit_file(&at, name, policy, options.include_code, &options.scope, stats, || {
+            let metadata = fs::metadata(&path).ok()?;
+            Some((metadata.len(), file_mtime(&metadata), is_placeholder(&path, &metadata)))
+        })?;
+    Some(Candidate { path, size, mtime, placeholder })
 }
 
 #[cfg(test)]
@@ -520,11 +756,133 @@ mod tests {
         assert_eq!(stats.skipped_code, 1);
         assert_eq!(stats.skipped_extension, 2);
 
-        let (found, _) = names(&tree, &WalkOptions { include_code: true, exclude_prefixes: Vec::new() });
+        let (found, _) = names(&tree, &WalkOptions { include_code: true, ..WalkOptions::default() });
         assert_eq!(found, ["notes/a.md", "src/main.py"]);
-        let (found, _) =
-            names(&tree, &WalkOptions { include_code: false, exclude_prefixes: vec!["notes/".to_owned()] });
+        let (found, _) = names(
+            &tree,
+            &WalkOptions { include_code: false, exclude_prefixes: vec!["notes/".to_owned()], ..WalkOptions::default() },
+        );
         assert!(found.is_empty());
+    }
+
+    const SCOPE: &str = r#"package garage.ingest
+
+exclude contains "no-secrets" if glob.match("**/secrets/**", ["/"], input.path)
+
+exclude contains "no-secrets" if {
+	input.stage == "directory"
+	input.name == "secrets"
+}
+
+include contains "build" if {
+	input.stage == "directory"
+	input.name == "build"
+}
+
+include contains "vendored-docs" if {
+	input.stage == "directory"
+	input.default.reason == "excluded_prefix"
+}
+
+include contains "scripts" if {
+	input.stage == "file"
+	input.extension == ".py"
+	startswith(input.path, "tools/")
+}
+"#;
+
+    fn scope(rego: &str) -> Scope {
+        let module = crate::scope::ScopeModule { name: "scope".into(), rego: rego.into() };
+        Scope::new(&[module], crate::scope::ScopeSource::default()).unwrap()
+    }
+
+    #[test]
+    fn a_scope_policy_includes_and_excludes_folders_and_files() {
+        let tree = Tree::new("scope");
+        tree.file("notes/a.md", b"hello");
+        tree.file("notes/secrets/key.md", b"secret");
+        tree.file("secrets/b.md", b"secret");
+        tree.file("build/report.md", b"built");
+        tree.file("build/.cache/c.md", b"hidden below an included folder");
+        tree.file("tools/run.py", b"print()");
+        tree.file("src/main.py", b"print()");
+        tree.file("Library/x/doc.md", b"under an excluded prefix");
+        tree.file(".git/info/d.md", b"never");
+        let options = WalkOptions {
+            exclude_prefixes: vec!["Library/".to_owned()],
+            scope: scope(SCOPE),
+            ..WalkOptions::default()
+        };
+        let (found, stats) = names(&tree, &options);
+        assert_eq!(found, ["Library/x/doc.md", "build/report.md", "notes/a.md", "tools/run.py"]);
+        // secrets/ and notes/secrets/, which the walker would have entered.
+        assert_eq!(stats.skipped_policy, 2);
+        assert_eq!(stats.skipped_code, 1);
+        assert!(options.scope.failure().is_none());
+
+        // The scan counts what the walk takes.
+        let policy = WalkPolicy::default();
+        let scan_options = crate::scanner::ScanOptions {
+            include_code: false,
+            policy: &policy,
+            read_git: false,
+            spotlight: None,
+            scope: &options.scope,
+        };
+        let scanned = crate::scanner::scan_filesystem(
+            &tree.0,
+            "s",
+            &scan_options,
+            &options.exclude_prefixes,
+            &mut crate::scanner::Ticker::new(None),
+        );
+        assert_eq!(scanned.item_count, 4);
+
+        // And the folder test the listing sources make, for a file in each folder.
+        let mut stats = WalkStats::default();
+        let admitted = |parent: &str, stats: &mut WalkStats| {
+            admits_folders(parent, &policy, &options.exclude_prefixes, &options.scope, stats)
+        };
+        assert!(admitted("build", &mut stats));
+        assert!(admitted("Library/x", &mut stats));
+        assert!(!admitted("notes/secrets", &mut stats));
+        assert!(!admitted("build/.cache", &mut stats));
+        assert!(!admitted("a/.git/objects", &mut stats));
+    }
+
+    #[test]
+    fn a_trace_asks_what_the_walk_asks() {
+        let options = WalkOptions { scope: scope(SCOPE), ..WalkOptions::default() };
+        let policy = WalkPolicy::default();
+        let traced = trace("notes/secrets/key.md", Stage::File, 5, &policy, &options).unwrap();
+        assert!(!traced.included());
+        assert_eq!(traced.steps.len(), 2);
+        assert_eq!(traced.steps[1].verdict.by, ["no-secrets"]);
+        let traced = trace("build/report.md", Stage::File, 5, &policy, &options).unwrap();
+        assert!(traced.included());
+        assert_eq!(traced.steps[0].skip, Some(Skip::ExcludedDir));
+        assert_eq!(traced.steps[0].verdict.by, ["build"]);
+        assert_eq!(traced.input["path"], "build/report.md");
+        let traced = trace("notes/photo.raw", Stage::File, 5, &policy, &options).unwrap();
+        assert!(!traced.included());
+        assert!(traced.never.unwrap().contains("no reader"));
+    }
+
+    #[test]
+    fn with_no_scope_policy_the_walk_is_unchanged() {
+        let tree = Tree::new("noscope");
+        tree.file("build/report.md", b"built");
+        tree.file("notes/a.md", b"hello");
+        let (found, stats) = names(
+            &tree,
+            &WalkOptions {
+                scope: scope("package garage.tools\n\ndeny contains \"x\" if false\n"),
+                ..WalkOptions::default()
+            },
+        );
+        assert_eq!(found, ["notes/a.md"]);
+        assert_eq!(stats.skipped_policy, 0);
+        assert_eq!(stats.skipped_excluded_dir, 1);
     }
 
     #[test]

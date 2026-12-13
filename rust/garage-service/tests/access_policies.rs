@@ -616,3 +616,119 @@ deny contains {"corpus_class": "communication"} if levels.route == "web"
         })
     });
 }
+
+#[test]
+fn inclusion_and_exclusion_rules_reach_each_run_and_test_ingest_scope() {
+    with_db(|pool, url| {
+        Box::pin(async move {
+            let Running { mut client, stop, task } = start(&url).await;
+            let db = pool.get().await.unwrap();
+            source(&db, "notes").await;
+            let begin = |client: &mut Client| {
+                let mut client = client.clone();
+                async move {
+                    client
+                        .begin_ingest_session(proto::BeginIngestSessionRequest {
+                            source_slug: "notes".into(),
+                            include_code: false,
+                        })
+                        .await
+                        .unwrap()
+                        .into_inner()
+                }
+            };
+
+            // Nothing stored: the walker's own rules, and a run is handed no module.
+            assert!(begin(&mut client).await.scope_policies.is_empty());
+            let tested = client
+                .test_ingest_scope(proto::TestIngestScopeRequest {
+                    source_slug: "notes".into(),
+                    path: "build/report.md".into(),
+                    ..Default::default()
+                })
+                .await
+                .unwrap()
+                .into_inner();
+            assert!(!tested.included);
+            assert!(tested.policies.is_empty());
+            assert_eq!(tested.steps[0].default_reason, "excluded_dir");
+
+            // A module in package garage.ingest is saved beside the access policies and handed to runs;
+            // one in another package is not.
+            let rego = r#"package garage.ingest
+
+include contains "build" if {
+    input.stage == "directory"
+    input.name == "build"
+}
+
+exclude contains "no-secrets" if glob.match("**/secrets/**", ["/"], input.path)
+"#;
+            let put = |name: &str, rego: &str, check_only: bool| proto::PutAccessPolicyRequest {
+                policy: Some(proto::AccessPolicy {
+                    name: name.into(),
+                    rego: rego.into(),
+                    enabled: true,
+                    ..Default::default()
+                }),
+                check_only,
+            };
+            client.put_access_policy(put("scope", rego, false)).await.unwrap();
+            client
+                .put_access_policy(put(
+                    "tools",
+                    "package garage.tools\n\ndeny contains \"rag_agent\" if false\n",
+                    false,
+                ))
+                .await
+                .unwrap();
+            let handed = begin(&mut client).await.scope_policies;
+            assert_eq!(handed.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["scope"]);
+
+            let test = |path: &str, draft: Option<proto::AccessPolicy>| proto::TestIngestScopeRequest {
+                source_slug: "notes".into(),
+                path: path.into(),
+                draft,
+                ..Default::default()
+            };
+            let tested = client.test_ingest_scope(test("build/report.md", None)).await.unwrap().into_inner();
+            assert!(tested.included, "{tested:?}");
+            assert_eq!(tested.policies, ["scope"]);
+            assert_eq!(tested.steps[0].by, ["build"]);
+            assert!(tested.input_json.contains("\"report.md\""));
+            let tested = client.test_ingest_scope(test("a/secrets/key.md", None)).await.unwrap().into_inner();
+            assert!(!tested.included);
+            assert_eq!(tested.steps.last().unwrap().by, ["no-secrets"]);
+
+            // A draft is tried without being saved.
+            let draft = proto::AccessPolicy {
+                name: "scope".into(),
+                rego: "package garage.ingest\n\nexclude contains \"all-md\" if input.extension == \".md\"\n".into(),
+                enabled: true,
+                ..Default::default()
+            };
+            let tested = client.test_ingest_scope(test("notes/a.md", Some(draft))).await.unwrap().into_inner();
+            assert!(!tested.included);
+            assert_eq!(tested.steps.last().unwrap().by, ["all-md"]);
+            let tested = client.test_ingest_scope(test("notes/a.md", None)).await.unwrap().into_inner();
+            assert!(tested.included);
+
+            // A module that would fail every run is refused, checked or saved: `exclude` is not a set,
+            // or the built-in's package is taken.
+            for bad in [
+                "package garage.ingest\n\nexclude := \"everything\"\n",
+                "package garage.ingest.scope\n\ndecision := {\"included\": true, \"by\": []}\n",
+            ] {
+                for check_only in [true, false] {
+                    let error = client.put_access_policy(put("bad", bad, check_only)).await.unwrap_err();
+                    assert_eq!(error.code(), tonic::Code::InvalidArgument, "{error:?}");
+                }
+            }
+            let unknown =
+                proto::TestIngestScopeRequest { source_slug: "nope".into(), path: "a.md".into(), ..Default::default() };
+            assert_eq!(client.test_ingest_scope(unknown).await.unwrap_err().code(), tonic::Code::NotFound);
+            let _ = stop.send(());
+            task.await.unwrap().unwrap();
+        })
+    });
+}

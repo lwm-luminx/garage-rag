@@ -5,6 +5,11 @@
 //! A change is a row in the policy's own tables, read again on the next read, so it applies at once
 //! and needs no restart. A module is compiled with the other enabled ones before it is stored, so a
 //! policy that would fail every read is refused here, with regorus's message, instead.
+//!
+//! The same modules hold the ingest's inclusion and exclusion rules (package `garage.ingest`,
+//! `docs/plans/ingest-scope.md`): each run is handed the enabled ones ([`scope_policies`]), a module is
+//! checked against the scope policy too before it is stored, and `TestIngestScope` asks it about a
+//! path as the walk would.
 
 use std::collections::BTreeMap;
 
@@ -13,6 +18,8 @@ use garage_access_rego::policy::{BUILTIN_PRIVACY, BUILTIN_RULES, BUILTIN_TOOLS, 
 use garage_access_rego::rules::{DOOR_CLIENT, DOOR_CLIENT_HEADER, Effect, Rule};
 use garage_access_rego::{RulesPolicy, store};
 use garage_facade::proto;
+use garage_ingest::scope::{Scope, ScopeModule, ScopeSource, Stage};
+use garage_ingest::{WalkOptions, WalkPolicy};
 use serde_json::Value;
 
 use crate::access::AccessGate;
@@ -49,8 +56,9 @@ async fn ready(gate: &AccessGate, client: &Client) -> Result<&'static RulesPolic
 /// The server.
 pub async fn list_policies(gate: &AccessGate, client: &Client) -> Result<proto::ListAccessPoliciesResponse> {
     let mut response = proto::ListAccessPoliciesResponse {
-        // Both built-in modules: the document decision and the tool decision.
-        builtin_rego: format!("{BUILTIN_RULES}\n{BUILTIN_PRIVACY}\n{BUILTIN_TOOLS}"),
+        // Every built-in module: the document decision, the privacy levels, the tool decision and the
+        // ingest's scope.
+        builtin_rego: format!("{BUILTIN_RULES}\n{BUILTIN_PRIVACY}\n{BUILTIN_TOOLS}\n{}", garage_ingest::scope::BUILTIN),
         engine: gate.name().to_owned(),
         editable: gate.rego().is_some(),
         ..Default::default()
@@ -111,6 +119,12 @@ pub async fn put_policy(
 ) -> Result<proto::PutAccessPolicyResponse> {
     ready(gate, client).await?;
     let (module, enabled) = module(request.policy)?;
+    // The ingest compiles the scope's modules on their own, with its own built-in: a module that would
+    // fail every run is refused here too.
+    if request.check_only || enabled {
+        let modules = store::with_module(store::list_policies(client).await.map_err(|e| store_error(&e))?, &module);
+        Scope::check(&scope_modules(&modules)).map_err(|e| ServiceError::invalid(e.0))?;
+    }
     let message = if request.check_only {
         store::check_policy(client, &module).await.map_err(|e| store_error(&e))?;
         format!("policy {} compiles with the other enabled policies", module.name)
@@ -345,5 +359,104 @@ pub async fn test(
         registration_name: caller.registration.map(|r| r.name).unwrap_or_default(),
         tools,
         withheld_tools,
+    })
+}
+
+fn scope_modules(modules: &[Module]) -> Vec<ScopeModule> {
+    modules.iter().map(|m| ScopeModule { name: m.name.clone(), rego: m.rego.clone() }).collect()
+}
+
+/// The enabled stored modules in package `garage.ingest`, which an ingest run walks with
+/// (`BeginIngestSessionResponse.scope_policies`). The table is the access policies'; a module outside
+/// the package is not handed over.
+///
+/// # Errors
+///
+/// A stored module that does not parse (it could not have been saved), or the server.
+pub async fn scope_policies(client: &Client) -> Result<Vec<proto::AccessPolicy>> {
+    store::ensure_schema(client).await.map_err(|e| store_error(&e))?;
+    let modules = store::list_policies(client).await.map_err(|e| store_error(&e))?;
+    let kept = garage_ingest::scope::scope_modules(&scope_modules(&modules)).map_err(|e| ServiceError::failed(e.0))?;
+    Ok(kept
+        .into_iter()
+        .map(|m| proto::AccessPolicy { name: m.name, rego: m.rego, enabled: true, updated_at: String::new() })
+        .collect())
+}
+
+/// `TestIngestScope`: the questions a run of `source_slug` would ask on its way to a path, with the
+/// scope policy's answers. Walks nothing and writes nothing.
+///
+/// # Errors
+///
+/// An unknown source (`NOT_FOUND`), a draft that does not compile or a policy that cannot decide
+/// (`INVALID_ARGUMENT`), or the server.
+pub async fn test_scope(
+    client: &Client,
+    request: proto::TestIngestScopeRequest,
+) -> Result<proto::TestIngestScopeResponse> {
+    store::ensure_schema(client).await.map_err(|e| store_error(&e))?;
+    let row = client
+        .query_opt(
+            "SELECT root, kind, coalesce((config->>'include_code')::boolean, false) FROM sources WHERE slug = $1",
+            &[&request.source_slug],
+        )
+        .await?
+        .ok_or_else(|| ServiceError::not_found(format!("No such source: {}", request.source_slug)))?;
+    let (root, kind, source_code): (String, String, bool) = (row.get(0), row.get(1), row.get(2));
+    let mut modules = store::list_policies(client).await.map_err(|e| store_error(&e))?;
+    if let Some(draft) = request.draft {
+        modules = store::with_module(modules, &Module { name: draft.name.trim().to_owned(), rego: draft.rego });
+    }
+    let include_code = request.include_code || source_code;
+    let source =
+        ScopeSource { slug: request.source_slug.clone(), kind: kind.clone(), root: root.clone(), include_code };
+    let scope = Scope::new(&scope_modules(&modules), source).map_err(|e| ServiceError::invalid(e.0))?;
+    let stage = match request.stage.as_str() {
+        "" | "file" => Stage::File,
+        "directory" => Stage::Directory,
+        other => return Err(ServiceError::invalid(format!("stage is file or directory, not {other:?}"))),
+    };
+    let path = request.path.trim().trim_start_matches('/').to_owned();
+    if path.is_empty() {
+        return Err(ServiceError::invalid("no path given"));
+    }
+    let local =
+        (!garage_ingest::is_cloud_kind(&kind)).then(|| garage_ingest::walk::expand_home(std::path::Path::new(&root)));
+    let size = match u64::try_from(request.size) {
+        Ok(size) if size > 0 => size,
+        _ => local
+            .as_ref()
+            .and_then(|root| std::fs::metadata(root.join(&path)).ok())
+            .filter(std::fs::Metadata::is_file)
+            .map_or(1, |metadata| metadata.len()),
+    };
+    let base = WalkPolicy::default();
+    let policy = if kind == garage_ingest::spotlight::KIND {
+        garage_ingest::spotlight::policy_with_importers(&base)
+    } else {
+        base
+    };
+    let options = WalkOptions {
+        include_code,
+        exclude_prefixes: local.as_deref().map(garage_ingest::default_exclude_prefixes).unwrap_or_default(),
+        scope,
+    };
+    let trace = garage_ingest::trace(&path, stage, size, &policy, &options).map_err(|e| ServiceError::invalid(e.0))?;
+    Ok(proto::TestIngestScopeResponse {
+        included: trace.included(),
+        steps: trace
+            .steps
+            .iter()
+            .map(|step| proto::IngestScopeStep {
+                path: step.path.clone(),
+                stage: step.stage.name().to_owned(),
+                included: step.verdict.included,
+                by: step.verdict.by.clone(),
+                default_reason: step.skip.map_or("", garage_ingest::scope::Skip::name).to_owned(),
+            })
+            .collect(),
+        policies: options.scope.policies(),
+        never: trace.never.clone().unwrap_or_default(),
+        input_json: serde_json::to_string_pretty(&trace.input)?,
     })
 }
