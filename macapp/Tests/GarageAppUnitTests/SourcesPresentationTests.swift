@@ -146,6 +146,7 @@ final class SourcesPresentationTests: XCTestCase {
         }
         XCTAssertEqual(title(source(slug: "apple-mail", kind: "maildir", root: "~/Library/Mail")), "Apple Mail")
         XCTAssertEqual(title(source(slug: "default", kind: "memory", root: "memory://", enabled: false)), "Memories")
+        XCTAssertEqual(title(source(slug: "work", kind: "memory", root: "memory://", enabled: false)), "Memories: work")
         XCTAssertEqual(title(source(slug: "work-drive", kind: "google_drive", root: "/Projects")), "Google Drive")
         XCTAssertEqual(title(source(slug: "notes", root: "~/Notes")), "Notes")
         XCTAssertEqual(title(source(slug: "everything", root: "/")), "everything")

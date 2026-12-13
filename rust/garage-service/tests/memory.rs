@@ -78,6 +78,23 @@ fn a_memory_is_a_document_of_the_default_store_kept_by_version() {
             let nowhere = Remember { store: "nope".into(), ..remember("not here") };
             assert!(matches!(memory::remember(&mut client, &config, &nowhere).await, Err(ServiceError::NotFound(_))));
 
+            // A second store, added the way the Sources page adds one: no folder, created disabled.
+            let added = garage_service::sources::add_source(&mut client, "work", "", "memory", "document", "reference")
+                .await
+                .unwrap();
+            assert!(added.created);
+            let row = client.query_one("SELECT root, enabled FROM sources WHERE slug = 'work'", &[]).await.unwrap();
+            assert_eq!(row.get::<_, String>(0), memory::STORE_ROOT);
+            assert!(!row.get::<_, bool>(1));
+            let into_work = Remember { store: "work".into(), ..remember("Standups are at ten.") };
+            let work = memory::remember(&mut client, &config, &into_work).await.unwrap();
+            memory::forget(&client, work["memory_id"].as_i64().unwrap(), None, None).await.unwrap();
+            assert!(matches!(
+                garage_service::sources::add_source(&mut client, "bad", "/tmp", "memory", "document", "reference")
+                    .await,
+                Err(ServiceError::InvalidArgument(_))
+            ));
+
             let gone = memory::forget(&client, id, Some(2), None).await.unwrap();
             assert_eq!(gone["deleted"], true);
             assert_eq!(count(&client, "SELECT count(*) FROM documents WHERE uri LIKE 'memory://%'").await, 0);

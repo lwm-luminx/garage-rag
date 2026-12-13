@@ -48,7 +48,8 @@ impl AddSourceResult {
 
 /// Registers a source root, or updates the one already registered under `slug` (`add_source`).
 /// A root the process may not look at (a sandboxed caller) is accepted; one that does not exist
-/// is refused.
+/// is refused. A memory store (kind `memory`) takes `memory://` or nothing as its root and is
+/// created disabled.
 ///
 /// # Errors
 ///
@@ -63,14 +64,26 @@ pub async fn add_source(
 ) -> Result<AddSourceResult> {
     check_choice(trust, &TRUST_TIERS, "TrustTier")?;
     check_choice(corpus_class, &CORPUS_CLASSES, "CorpusClass")?;
+    // A memory store (`029_memory.sql`): nothing on disk, always rooted on `memory://`, and created
+    // disabled like the default store, so "ingest every enabled source" passes it by.
+    let memory = kind == crate::memory::STORE_KIND;
+    if memory && !(root.is_empty() || root == crate::memory::STORE_ROOT) {
+        return Err(ServiceError::invalid(format!(
+            "a memory store's root is {}, not {root}",
+            crate::memory::STORE_ROOT
+        )));
+    }
     let cloud = garage_ingest::is_cloud_kind(kind);
-    let expanded = if cloud {
+    let expanded = if memory {
+        std::path::PathBuf::from(crate::memory::STORE_ROOT)
+    } else if cloud {
         // A folder in the cloud service (Dropbox, OneDrive, a mailbox, Google Drive, a Gmail label): whether it exists is the service's to say, at the first ingest.
         std::path::PathBuf::from(garage_ingest::dropbox::display_root(root))
     } else {
         expand_home(Path::new(root))
     };
     if !cloud
+        && !memory
         && let Err(e) = std::fs::metadata(&expanded)
         && e.kind() != std::io::ErrorKind::PermissionDenied
     {
@@ -88,9 +101,9 @@ pub async fn add_source(
         .await?;
     } else {
         tx.execute(
-            "INSERT INTO sources (slug, kind, root, default_trust, default_class) \
-             VALUES ($1, $2, $3, CAST($4::text AS trust_tier), CAST($5::text AS corpus_class))",
-            &[&slug, &kind, &root_text, &trust, &corpus_class],
+            "INSERT INTO sources (slug, kind, root, default_trust, default_class, enabled) \
+             VALUES ($1, $2, $3, CAST($4::text AS trust_tier), CAST($5::text AS corpus_class), $6)",
+            &[&slug, &kind, &root_text, &trust, &corpus_class, &!memory],
         )
         .await?;
     }

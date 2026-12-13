@@ -76,12 +76,13 @@ struct SourcePreset: Identifiable, Hashable, Sendable {
 
 extension AppState {
     /// Registers a source; a new source schedules maintenance so it gets indexed. Added while a scan
-    /// or ingest runs, it is queued for its own scan once that run ends instead.
+    /// or ingest runs, it is queued for its own scan once that run ends instead (a memory store has
+    /// nothing to scan, so it is not).
     @discardableResult
     func addSource(_ spec: SourceSpec) async -> Bool {
         let jobRunning = isScanning || isIngesting || isMaintenanceRunning
         let added = await runOperation(triggersMaintenance: !jobRunning) { try await $0.addSource(spec).message }
-        if added, jobRunning {
+        if added, jobRunning, !SourceKinds.isMemoryStore(spec.kind) {
             queueSourceScan(spec.slug)
         }
         return added

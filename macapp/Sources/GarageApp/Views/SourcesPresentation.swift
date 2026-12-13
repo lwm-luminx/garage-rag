@@ -527,7 +527,9 @@ struct SourcesAttention: Equatable, Identifiable {
             return preset.title
         }
         if SourceKinds.isMemoryStore(source.kind) {
-            return "Memories"
+            // The store a memory lands in when an assistant names none is plain "Memories"; another
+            // store goes by the name it was given ("Memories: work").
+            return source.slug == SourceKinds.defaultMemoryStore ? "Memories" : "Memories: \(source.slug)"
         }
         if SourceKinds.isCloud(source.kind) {
             return SourceKinds.title(source.kind)
@@ -739,6 +741,11 @@ enum SourceKinds {
 
     /// The kind of a memory store, which assistants fill through `rag_remember` and nothing scans or ingests.
     static let memory = "memory"
+
+    /// The memory store `rag_remember` writes to when it names none (`029_memory.sql`).
+    static let defaultMemoryStore = "default"
+    /// Every memory store's root: there is no folder behind one.
+    static let memoryRoot = "memory://"
 
     static func isMemoryStore(_ kind: String) -> Bool {
         kind.lowercased() == memory

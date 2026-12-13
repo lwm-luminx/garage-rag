@@ -31,6 +31,8 @@ struct SourcesView: View {
     @State private var removeError: String? = nil
     /// The custom-source form is folded away until "Custom Source…" or a row's "Edit…" opens it.
     @State private var showCustomForm = false
+    @State private var showMemoryStoreForm = false
+    @State private var memoryStoreName = ""
     /// The last name the form filled in by itself. While the field still holds it (or nothing),
     /// a new folder or kind fills in a new one; a name the person typed is kept.
     @State private var suggestedSlug = ""
@@ -805,6 +807,17 @@ struct SourcesView: View {
                     .accessibilityIdentifier("sources.addFolder")
 
                     Button {
+                        memoryStoreName = ""
+                        showMemoryStoreForm = true
+                    } label: {
+                        Label("Memory Store…", systemImage: "brain")
+                    }
+                    .disabled(notReady)
+                    .help("A place assistants save what they learn, kept apart from your files. Garage always has one, Memories.")
+                    .accessibilityIdentifier("sources.addMemoryStore")
+                    .popover(isPresented: $showMemoryStoreForm, arrowEdge: .bottom) { memoryStoreForm }
+
+                    Button {
                         withAnimation(.easeInOut(duration: 0.2)) { showCustomForm.toggle() }
                     } label: {
                         Label(showCustomForm ? "Hide Custom Source" : "Custom Source…", systemImage: "slider.horizontal.3")
@@ -831,6 +844,78 @@ struct SourcesView: View {
             .padding(8)
         } label: {
             Text("Add a Source")
+        }
+    }
+
+    /// The name a new memory store would get, and why it can't, if it can't.
+    private var memoryStoreSlug: String {
+        let typed = memoryStoreName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return typed.isEmpty ? "" : FirstRunSourceTemplate.slug(forFolderNamed: typed)
+    }
+
+    private var memoryStoreProblem: String? {
+        let name = memoryStoreSlug
+        if name.isEmpty { return nil }
+        return registeredSlugs.contains(name) ? "There is already a source named \(name)." : nil
+    }
+
+    /// A memory store has no folder: just a name, which an assistant passes as `store` to keep, say,
+    /// work and personal memories apart. Without one, memories go to Memories (the store `default`).
+    private var memoryStoreForm: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("New Memory Store")
+                .font(.headline)
+            Text("Assistants save what they learn into Memories. Add another store to keep some memories apart, such as work and personal; an assistant saves into it by name.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            TextField("work", text: $memoryStoreName)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { addMemoryStore() }
+                .accessibilityIdentifier("sources.memoryStore.name")
+            if let problem = memoryStoreProblem {
+                Text(problem)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            } else if !memoryStoreSlug.isEmpty {
+                Text("Named \(memoryStoreSlug)")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { showMemoryStoreForm = false }
+                    .keyboardShortcut(.cancelAction)
+                Button("Add") { addMemoryStore() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(memoryStoreSlug.isEmpty || memoryStoreProblem != nil || busy)
+                    .accessibilityIdentifier("sources.memoryStore.add")
+            }
+        }
+        .padding(14)
+        .frame(width: 320)
+    }
+
+    private func addMemoryStore() {
+        let name = memoryStoreSlug
+        guard !name.isEmpty, memoryStoreProblem == nil, !busy else { return }
+        showMemoryStoreForm = false
+        addFolderError = nil
+        busy = true
+        Task {
+            let spec = SourceSpec(
+                slug: name,
+                root: SourceKinds.memoryRoot,
+                kind: SourceKinds.memory,
+                corpusClass: "document",
+                trust: "reference"
+            )
+            if !(await appState.addSource(spec)) {
+                addFolderError = "Could not add the memory store \(name): \(appState.lastCommandOutput.trimmingCharacters(in: .whitespacesAndNewlines))"
+            }
+            await appState.fetchRegisteredSources()
+            await appState.fetchCorpusStats()
+            busy = false
         }
     }
 
