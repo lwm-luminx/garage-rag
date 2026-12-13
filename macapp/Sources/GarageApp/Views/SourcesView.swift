@@ -533,6 +533,7 @@ struct SourcesView: View {
                         .font(.headline)
                         .lineLimit(1)
                         .layoutPriority(1)
+                        .help("Named \(source.slug) in garage.json and on the command line")
                         .accessibilityIdentifier("sources.row.\(source.slug)")
 
                     // Each badge is one token; the title truncates before a badge wraps.

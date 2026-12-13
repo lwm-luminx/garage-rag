@@ -260,7 +260,7 @@ struct SourceRowPresentation: Equatable {
         return SourceRowPresentation(
             symbol: symbol,
             tint: tint,
-            title: source.slug,
+            title: Self.rowTitle(of: source),
             path: source.root,
             badges: badges,
             status: status,
@@ -519,6 +519,26 @@ struct SourcesAttention: Equatable, Identifiable {
     }
 
     /// "Messages" for the Messages preset, the slug for everything else.
+    /// The row's name, since the path under it already says where the source reads: a preset's title, "Memories"
+    /// for a memory store, the service for a cloud source, else the folder's own name. The slug only when none of
+    /// those says anything (a root of `/`), and in the Edit form.
+    static func rowTitle(of source: RegisteredSource) -> String {
+        if let preset = SourcePreset.all.first(where: { $0.spec.slug == source.slug }) {
+            return preset.title
+        }
+        if SourceKinds.isMemoryStore(source.kind) {
+            return "Memories"
+        }
+        if SourceKinds.isCloud(source.kind) {
+            return SourceKinds.title(source.kind)
+        }
+        let folder = (source.root as NSString).lastPathComponent
+        if folder.isEmpty || folder == "/" || folder == "~" {
+            return source.slug
+        }
+        return folder
+    }
+
     static func displayName(of source: RegisteredSource) -> String {
         if let preset = SourcePreset.all.first(where: { $0.spec.slug == source.slug }) {
             return preset.title

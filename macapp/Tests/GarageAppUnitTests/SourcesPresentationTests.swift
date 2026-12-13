@@ -139,6 +139,18 @@ final class SourcesPresentationTests: XCTestCase {
         XCTAssertFalse(SourceKinds.isMemoryStore("filesystem"))
     }
 
+    /// The path is on the row already, so the title is a name, not the slug.
+    func testARowIsNamedByWhatItReadsNotItsSlug() {
+        func title(_ source: RegisteredSource) -> String {
+            SourceRowPresentation.make(source: source, access: nil, activity: .idle, lastRun: nil).title
+        }
+        XCTAssertEqual(title(source(slug: "apple-mail", kind: "maildir", root: "~/Library/Mail")), "Apple Mail")
+        XCTAssertEqual(title(source(slug: "default", kind: "memory", root: "memory://", enabled: false)), "Memories")
+        XCTAssertEqual(title(source(slug: "work-drive", kind: "google_drive", root: "/Projects")), "Google Drive")
+        XCTAssertEqual(title(source(slug: "notes", root: "~/Notes")), "Notes")
+        XCTAssertEqual(title(source(slug: "everything", root: "/")), "everything")
+    }
+
     func testASourceOnlyTheDatabaseKnowsGetsNoBadge() {
         let row = SourceRowPresentation.make(source: source(origin: .database), access: nil, activity: .idle, lastRun: nil)
         XCTAssertEqual(row.badges, [])
