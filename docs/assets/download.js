@@ -85,7 +85,7 @@
   }
 
   // A pre-release newer than the latest release (GitHub's "latest" never is one) gets its own
-  // strip in the hero, under the main download button, which stays hidden while there is none.
+  // strip in the download section, which stays hidden while there is none.
   // The cutoff is the newest full release in either reply, so a failed "latest" lookup can't bring
   // back an old test build; with no full release in sight at all, the strip stays hidden.
   function applyPrerelease(releases, latest) {

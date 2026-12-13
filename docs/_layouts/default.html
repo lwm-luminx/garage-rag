@@ -33,10 +33,11 @@
   <link rel="apple-touch-icon" href="{{ '/assets/logo.png' | relative_url }}">
   <link rel="preload" href="{{ '/assets/fonts/IBMPlexSans-Var-latin.woff2' | relative_url }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ '/assets/style.css' | relative_url }}?v={{ site.time | date: '%s' }}">
+  {% if page.landing %}<link rel="stylesheet" href="{{ '/assets/landing.css' | relative_url }}?v={{ site.time | date: '%s' }}">{% endif %}
 </head>
 <body>
 
-  <div class="lwm-band"><svg class="lwm-heart" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" focusable="false"><path d="M12 21.35 10.55 20.03C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54z"/></svg><span>A <a href="https://lovewins.media" target="_blank" rel="noopener">Love Wins Media</a> product</span></div>
+  {% unless page.landing %}<div class="lwm-band"><svg class="lwm-heart" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" focusable="false"><path d="M12 21.35 10.55 20.03C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54z"/></svg><span>A <a href="https://lovewins.media" target="_blank" rel="noopener">Love Wins Media</a> product</span></div>{% endunless %}
 
   <header class="site-header">
     <div class="header-container">
@@ -44,6 +45,16 @@
         <img src="{{ '/assets/favicon.png' | relative_url }}" alt="Garage Logo" class="site-logo">
         <span>Garage{% if in_support %} <span class="site-branding-section">Support</span>{% endif %}</span>
       </a>
+      {% if page.landing %}
+      <nav class="site-nav" aria-label="Main">
+        <a class="nav-link" href="#a-look-inside">Product tour</a>
+        <a class="nav-link" href="#where-your-data-goes">Privacy</a>
+        <a class="nav-link" href="{{ '/pro/' | relative_url }}">Pro</a>
+        <a class="nav-link" href="{{ '/support/' | relative_url }}">Support</a>
+        <a class="nav-link" href="https://github.com/lwm-luminx/garage-rag">GitHub ↗</a>
+      </nav>
+      <a href="#download" class="get-garage">Download <span aria-hidden="true">↓</span></a>
+      {% else %}
       <nav class="site-nav">
         <a href="{{ '/' | relative_url }}" class="nav-link {% if page.url == '/' or page.url == '/index.html' %}active{% endif %}">Home</a>
         <a href="{{ '/#download' | relative_url }}" class="nav-link">Download</a>
@@ -55,6 +66,7 @@
         <a href="{{ '/contributing.html' | relative_url }}" class="nav-link {% if page.url == '/contributing.html' %}active{% endif %}">Contribute</a>
         <a href="https://github.com/lwm-luminx/garage-rag" class="nav-link" target="_blank" rel="noopener">GitHub ↗</a>
       </nav>
+      {% endif %}
     </div>
   </header>
 

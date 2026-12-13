@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 620 520">
+  <defs>
+    <linearGradient id="back" x2=".3" y2="1">
+      <stop stop-color="#ab93ff"/><stop offset=".5" stop-color="#7350ed"/><stop offset="1" stop-color="#4424aa"/>
+    </linearGradient>
+    <linearGradient id="front" x2=".35" y2="1">
+      <stop stop-color="#c0afff"/><stop offset=".35" stop-color="#a085ff"/><stop offset=".8" stop-color="#7956f6"/><stop offset="1" stop-color="#6340df"/>
+    </linearGradient>
+    <linearGradient id="paper" x2=".2" y2="1">
+      <stop stop-color="white"/><stop offset=".52" stop-color="#f4f3ff"/><stop offset="1" stop-color="#b7a6fd"/>
+    </linearGradient>
+    <linearGradient id="edge" x2="0" y2="1">
+      <stop stop-color="#f6edff"/><stop offset="1" stop-color="#8861ff"/>
+    </linearGradient>
+    <filter id="lift" x="-60%" y="-60%" width="220%" height="240%">
+      <feDropShadow dy="15" dx="2" stdDeviation="14" flood-color="#4622ae" flood-opacity=".22"/>
+      <feDropShadow dy="3" stdDeviation="2" flood-color="#452293" flood-opacity=".13"/>
+    </filter>
+    <filter id="blur" x="-50%" y="-150%" width="200%" height="400%"><feGaussianBlur stdDeviation="15"/></filter>
+    <path id="star" d="M0-18Q2-2 16 0Q2 2 0 18Q-2 2-16 0Q-2-2 0-18"/>
+    <rect id="tile" width="84" height="84" rx="21" fill="#fff" stroke="white" stroke-width="2"/>
+  </defs>
+  <ellipse cx="315" cy="451" rx="160" ry="15" filter="url(#blur)" fill="#6543da" opacity=".38"/>
+  <g fill="none" stroke="#a694f2" stroke-width="1.8" stroke-dasharray="4 7" stroke-linecap="round">
+    <path d="M81 233Q45 124 208 117T455 108Q617 111 513 257T89 348Q11 323 81 233Z"/>
+    <path d="M300 60Q284 122 345 156M540 359Q525 405 453 381"/>
+  </g>
+  <g fill="#9574fa">
+    <use xlink:href="#star" transform="translate(174 70)"/>
+    <use xlink:href="#star" transform="translate(559 236) scale(.8)"/>
+    <use xlink:href="#star" transform="translate(104 392) scale(.65)"/>
+    <circle cx="199" cy="53" r="4"/><circle cx="421" cy="59" r="5"/><circle cx="50" cy="305" r="5"/>
+    <circle cx="503" cy="419" r="4"/>
+  </g>
+  <g filter="url(#lift)" transform="rotate(-6 310 300)">
+    <path fill="url(#back)" stroke="#986ef6" stroke-width="3" d="M134 395V184Q134 156 162 156H250Q264 156 274 170L286 185Q292 192 308 192H454Q482 192 482 220V395Q482 427 450 427H166Q134 427 134 395Z"/>
+    <g filter="url(#lift)">
+      <g transform="rotate(-12 290 265)">
+        <rect x="187" y="135" width="203" height="230" rx="15" fill="url(#paper)"/>
+        <rect x="208" y="159" width="66" height="10" rx="5" fill="#9a80f9"/>
+        <path d="M212 188H345M212 205H318M212 222H350" stroke="#cac3ec" stroke-width="6" stroke-linecap="round"/>
+      </g>
+      <g transform="rotate(15 355 250)">
+        <rect x="272" y="143" width="183" height="196" rx="15" fill="url(#paper)"/>
+        <rect x="288" y="158" width="151" height="103" rx="7" fill="#bbd9ff"/>
+        <circle cx="400" cy="181" r="13" fill="#fff4cd"/>
+        <path d="M288 231L338 181L409 252H288" fill="#9085f5"/>
+        <path d="M315 253L389 199L439 229V261H315" fill="#7064d9"/>
+      </g>
+    </g>
+    <path d="M136 399L117 255Q114 228 141 228H482Q510 228 506 255L482 399Q478 430 450 430H168Q140 430 136 399Z" fill="#623cda"/>
+    <path d="M136 394L117 250Q114 223 141 223H482Q510 223 506 250L482 394Q478 425 450 425H168Q140 425 136 394Z" fill="url(#front)" stroke="url(#edge)" stroke-width="3"/>
+    <g transform="translate(310 322) scale(.19) translate(-512 -512)" fill="white">
+      <path d="M240 240H432V416ZM592 592V784H784ZM592 416V224A192 192 0 0 1 784 416ZM432 592V800A192 192 0 0 1 240 592Z" opacity=".84"/>
+      <rect x="448" y="224" width="128" height="576" rx="28"/><rect x="224" y="448" width="576" height="128" rx="28"/>
+    </g>
+  </g>
+  <g filter="url(#lift)">
+    <g transform="translate(24 176) rotate(-13 42 42)">
+      <use xlink:href="#tile"/>
+      <path d="M24 20Q24 16 28 16H49L62 30V64Q62 68 58 68H28Q24 68 24 64Z" fill="#ff676d"/>
+      <path d="M49 16V30H62" fill="#ffb3b6"/>
+      <text x="43" y="55" text-anchor="middle" fill="white" font-family="Arial,sans-serif" font-weight="bold" font-size="16">PDF</text>
+    </g>
+    <g transform="translate(254 24) rotate(6 42 42)">
+      <use xlink:href="#tile"/>
+      <path d="M27 30L14 42L27 54M57 30L70 42L57 54M48 22L36 62" fill="none" stroke="#538cff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g transform="translate(458 91) rotate(13 42 42)">
+      <use xlink:href="#tile"/>
+      <path fill="#24bd91" d="M22 66L25 55A27 23 0 1 1 35 63Z"/>
+      <path stroke="white" stroke-width="6" stroke-linecap="round" d="M31 41h.1M42 41h.1M53 41h.1"/>
+    </g>
+    <g transform="translate(506 283) rotate(10 42 42)">
+      <use xlink:href="#tile"/>
+      <rect x="16" y="22" width="52" height="40" rx="7" fill="#ffb33c"/>
+      <path d="M18 28L39 44Q42 46 45 44L66 28" stroke="white" stroke-width="4" fill="none"/>
+    </g>
+  </g>
+</svg>
