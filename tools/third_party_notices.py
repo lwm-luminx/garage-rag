@@ -117,10 +117,10 @@ NATIVE_COMPONENTS: tuple[Component, ...] = (
     ),
     Component(
         "llama.cpp (includes ggml)",
-        "0.4.0",
+        "1.1.1",
         "MIT",
         "https://github.com/ggml-org/llama.cpp",
-        (f"{RAW}/ggml-org/llama.cpp/v0.4.0/LICENSE",),
+        (f"{RAW}/ggml-org/llama.cpp/v1.1.1/LICENSE",),
     ),
     Component(
         "Tesseract",

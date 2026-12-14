@@ -25,6 +25,10 @@ a Model Context Protocol (MCP) 2.0 server, accompanied by a native macOS compani
 
 ---
 
+## Garage 2.5 preview
+
+[Distributed inference](tools/llama/README.md) in Models → Inference uses llama.cpp RPC over TCP or Thunderbolt RDMA for a prompt you enter. Your index stays local.
+
 ## Architecture Overview
 
 ```

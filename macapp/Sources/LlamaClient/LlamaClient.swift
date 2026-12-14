@@ -212,6 +212,23 @@ public final class LlamaClient: @unchecked Sendable {
 
     // MARK: - Completions
 
+    public func distributedCompletion(path: String, peer: LlamaRPCPeer, prompt: String) async throws -> String {
+        if let engine = inProcessEngine {
+            return try engine.distributedCompletion(path: path, peer: peer.endpoint, prompt: prompt)
+        }
+        return try await performRemoteCall { proxy, relay in
+            proxy.distributedCompletion(path: path, peer: peer.endpoint, prompt: prompt) { text, error in
+                if let error {
+                    relay.resume(throwing: error)
+                } else if let text {
+                    relay.resume(returning: text)
+                } else {
+                    relay.resume(throwing: LlamaClientError.invalidResponse("No completion received."))
+                }
+            }
+        }
+    }
+
     public func complete(_ request: LlamaCompletionRequest) async throws -> LlamaCompletionResponse {
         let reqData = try jsonEncoder.encode(request)
         guard let reqJson = String(data: reqData, encoding: .utf8) else {

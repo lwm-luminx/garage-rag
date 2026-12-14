@@ -4,6 +4,9 @@ import GarageXPCKit
 /// Objective-C protocol exposed by `LlamaXPCService` over NSXPC.
 @objc(LlamaXPCServiceProtocol)
 public protocol LlamaXPCServiceProtocol: GarageCommonXPCServiceProtocol {
+    /// A single interactive completion. Never exposed on the HTTP API.
+    func distributedCompletion(path: String, peer: String, prompt: String, with reply: @escaping (String?, Error?) -> Void)
+
     /// Server health check matching GET /health
     func health(with reply: @escaping (String?, Error?) -> Void)
 

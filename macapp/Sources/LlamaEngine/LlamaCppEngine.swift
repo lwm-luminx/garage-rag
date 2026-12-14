@@ -213,8 +213,45 @@ public final class LlamaCppEngine: LlamaInferenceEngine, @unchecked Sendable {
         return loadLocked(path: path, alias: alias, configJson: configJson)
     }
 
-    /// The body of `loadModel`. Caller holds `lock`.
-    private func loadLocked(path: String, alias: String?, configJson: String?) -> (success: Bool, message: String) {
+    // Keep RPC devices out of ggml's global registry. Only this temporary engine
+    // sees the remote device, never an alias used for indexing, search or chat.
+    private let distributedLock = NSLock()
+
+    public func distributedCompletion(path: String, peer: String, prompt: String) throws -> String {
+        guard let worker = LlamaRPCPeer(peer), path.lowercased().hasSuffix(".gguf"),
+              FileManager.default.fileExists(atPath: path),
+              !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw LlamaEngineError.badRequest("Choose a downloaded GGUF, a private worker address and a prompt.")
+        }
+        guard distributedLock.try() else { throw LlamaEngineError(409, "A distributed run is already active.") }
+        defer { distributedLock.unlock() }
+        guard let registry = ggml_backend_rpc_add_server(worker.endpoint),
+              ggml_backend_reg_dev_count(registry) > 0 else {
+            throw LlamaEngineError(503, "No llama.cpp RPC device responded. Check the worker and network permissions.")
+        }
+        var devices = (0..<ggml_backend_reg_dev_count(registry)).map { ggml_backend_reg_dev_get(registry, $0) }
+        // Explicit device lists replace llama.cpp's default selection. Include local Metal.
+        for i in 0..<ggml_backend_dev_count() {
+            let device = ggml_backend_dev_get(i)
+            let kind = ggml_backend_dev_type(device)
+            if kind == GGML_BACKEND_DEVICE_TYPE_GPU || kind == GGML_BACKEND_DEVICE_TYPE_IGPU {
+                devices.append(device)
+            }
+        }
+        devices.append(nil)
+        return try devices.withUnsafeMutableBufferPointer { buffer in
+            let session = LlamaCppEngine()
+            let loaded = session.loadLocked(path: path, alias: "interactive", configJson: nil, devices: buffer.baseAddress)
+            guard loaded.success else { throw LlamaEngineError(500, loaded.message) }
+            let request = try JSONSerialization.data(withJSONObject: ["prompt": prompt, "n_predict": 128])
+            let result = try session.handleCompletion(jsonString: String(decoding: request, as: UTF8.self))
+            return result["content"] as? String ?? ""
+        }
+    }
+
+    /// The body of `loadModel`. Caller holds `lock` or owns an unpublished engine.
+    private func loadLocked(path: String, alias: String?, configJson: String?,
+                            devices: UnsafeMutablePointer<OpaquePointer?>? = nil) -> (success: Bool, message: String) {
         guard FileManager.default.fileExists(atPath: path) else {
             return fail("model file not found: \(path)")
         }
@@ -231,6 +268,7 @@ public final class LlamaCppEngine: LlamaInferenceEngine, @unchecked Sendable {
 
         var mparams = llama_model_default_params()
         mparams.n_gpu_layers = options.nGpuLayers
+        mparams.devices = devices
         guard let model = llama_model_load_from_file(path, mparams) else {
             return fail("llama.cpp could not load \(path) (see the llama.cpp log for the reason)")
         }

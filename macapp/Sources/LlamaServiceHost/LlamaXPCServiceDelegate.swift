@@ -234,6 +234,17 @@ public final class LlamaXPCServiceDelegate: GarageXPCServiceBase, LlamaXPCServic
         reply(result.statusCode, result.responseBody, nil)
     }
 
+    public func distributedCompletion(path: String, peer: String, prompt: String,
+                                      with reply: @escaping (String?, Error?) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async { [engine] in
+            do {
+                reply(try engine.distributedCompletion(path: path, peer: peer, prompt: prompt), nil)
+            } catch {
+                reply(nil, error as NSError)
+            }
+        }
+    }
+
     public func loadModel(modelPath: String, alias: String?, configJson: String?, with reply: @escaping (Bool, String?, Error?) -> Void) {
         logger.info("Loading model from path: \(modelPath, privacy: .public), alias: \(alias ?? "none", privacy: .public)")
         // Loading blocks for seconds; keep the XPC thread free and answer when the engine is done.

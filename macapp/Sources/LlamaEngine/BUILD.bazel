@@ -9,7 +9,10 @@ objc_library(
     name = "LlamaCAPI",
     hdrs = ["LlamaCAPI/LlamaCAPI.h"],
     includes = ["LlamaCAPI"],
-    linkopts = ["-lc++"],
+    linkopts = [
+        "-lc++",
+        "-Wl,-weak-lrdma",
+    ],
     module_name = "LlamaCAPI",
     sdk_frameworks = [
         "Accelerate",

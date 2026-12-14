@@ -16,7 +16,6 @@ func embeddingKnownAnswersSelfTest(engine: LlamaCppEngine) -> GarageXPCSelfTest 
         description: "Loads the bundled nomic-embed-text Q2_K, embeds known inputs through llama.cpp, compares them with reference vectors, then unloads it."
     ) {
         guard let answers = Bundle.main.url(forResource: LlamaKnownAnswers.resourceName, withExtension: "json") else {
-            // Until ext/nomic_embed/known_answers.json is committed the service ships without it.
             throw GarageXPCSelfTestSkipped("No reference vectors in this build")
         }
         guard let model = Bundle.main.url(forResource: LlamaKnownAnswers.modelResourceName, withExtension: "gguf") else {

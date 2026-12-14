@@ -10,6 +10,8 @@ import Foundation
 /// Every `handle*` method takes and returns the JSON dictionaries of the corresponding
 /// llama-server route, so the XPC and HTTP front ends only serialize.
 public protocol LlamaInferenceEngine: AnyObject, Sendable {
+    func distributedCompletion(path: String, peer: String, prompt: String) throws -> String
+
     /// Path of the loaded model, or nil when nothing is loaded.
     var currentModelPath: String? { get }
 
@@ -38,6 +40,12 @@ public protocol LlamaInferenceEngine: AnyObject, Sendable {
     func handleInfill(jsonString: String) throws -> [String: Any]
     func handleSlots() -> [String: Any]
     func handleSlotAction(slotId: Int, action: String, jsonString: String) throws -> [String: Any]
+}
+
+extension LlamaInferenceEngine {
+    public func distributedCompletion(path: String, peer: String, prompt: String) throws -> String {
+        throw LlamaEngineError.unsupported("This engine does not support llama.cpp RPC.")
+    }
 }
 
 /// Error raised by an engine for a malformed or unserviceable request. `statusCode` is the HTTP
