@@ -414,6 +414,15 @@ def _section(title: str, meta: list[str], texts: list[tuple[str, str]]) -> str:
     return "\n".join(out) + "\n"
 
 
+INVENTION_NOTICE = """Inventions and patents
+
+Credit for implementing software does not determine inventorship. By using or
+crediting a third-party implementation, Love Wins Media, Inc. does not intend
+to transfer ownership of any invention, patent or patent application, or to
+waive any related claim. This notice does not change the applicable licenses
+or limit any rights they grant."""
+
+
 def generate() -> str:
     crates = shipped_crates()
     index = expected_entries()
@@ -423,6 +432,8 @@ def generate() -> str:
         "Garage includes the third-party software listed below. Each component is licensed by its",
         "authors under the terms reproduced in this file. Garage itself is licensed under the MIT",
         "License (see LICENSE).",
+        "",
+        INVENTION_NOTICE,
         "",
         "The Rust crates are linked into Garage's binaries; each is listed with the license its",
         "package names and the license files it ships. A crate that ships none is covered by the",
@@ -487,10 +498,13 @@ def check(notices_path: Path = OUTPUT, lockfile: Path = LOCKFILE) -> list[str]:
     """Human-readable problems with the committed notices file (empty when up to date)."""
     if not notices_path.exists():
         return [f"{notices_path} is missing"]
-    have = indexed_entries(notices_path.read_text())
+    text = notices_path.read_text()
+    have = indexed_entries(text)
     want = expected_entries(lockfile)
     problems = [f"missing from notices: {e}" for e in want if e not in have]
     problems += [f"stale entry in notices: {e}" for e in have if e not in want]
+    if INVENTION_NOTICE not in text:
+        problems.append("missing or outdated inventions and patents notice")
     return problems
 
 

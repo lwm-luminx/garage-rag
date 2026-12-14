@@ -4,6 +4,14 @@ Garage includes the third-party software listed below. Each component is license
 authors under the terms reproduced in this file. Garage itself is licensed under the MIT
 License (see LICENSE).
 
+Inventions and patents
+
+Credit for implementing software does not determine inventorship. By using or
+crediting a third-party implementation, Love Wins Media, Inc. does not intend
+to transfer ownership of any invention, patent or patent application, or to
+waive any related claim. This notice does not change the applicable licenses
+or limit any rights they grant.
+
 The Rust crates are linked into Garage's binaries; each is listed with the license its
 package names and the license files it ships. A crate that ships none is covered by the
 standard text of its license, reproduced once at the end of this file. Source code for the
