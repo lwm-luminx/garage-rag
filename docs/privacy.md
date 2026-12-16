@@ -8,9 +8,16 @@ description: How Garage keeps your data on your computer, with one egress choke 
 
 ## The guarantee
 
-Garage sends content only to approved destinations: this machine, and the Ollama
+Garage sends indexed content only to approved destinations: this machine, and the Ollama
 or LM Studio server you configure. Communications never leave this machine.
 There is no cloud AI client in the codebase.
+
+**Distributed Inference** in Models is an optional, separate llama.cpp RPC run.
+When you click Run on Worker, the worker you specify can receive model weights
+and data derived from the prompt you type. RPC does not authenticate the worker
+or encrypt traffic. Use only an isolated network and non-sensitive prompts.
+Garage does not attach indexed content or chat history. The worker is never
+used for other requests. macOS may ask for Local Network access for this run.
 
 Garage never uploads your files or its index. What leaves your computer depends on
 which AI you connect:

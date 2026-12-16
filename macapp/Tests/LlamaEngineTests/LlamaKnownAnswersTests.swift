@@ -5,9 +5,6 @@ import LlamaEngine
 /// here on the CPU through LlamaCppEngine directly. A llama.cpp bump that changes tokenization,
 /// the forward pass, pooling or normalization fails `testBundledModelMatchesKnownAnswers`; then
 /// regenerate the reference with tools/llama/gen_known_answers.sh and review the change.
-///
-/// Until ext/nomic_embed/known_answers.json is committed (see ext/nomic_embed/BUILD.bazel) the
-/// bundle has no reference and every test here skips.
 final class LlamaKnownAnswersTests: XCTestCase {
     private func resource(_ name: String, _ ext: String) throws -> URL {
         try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: ext),
@@ -15,9 +12,7 @@ final class LlamaKnownAnswersTests: XCTestCase {
     }
 
     private func knownAnswers() throws -> LlamaKnownAnswers {
-        guard let url = Bundle(for: Self.self).url(forResource: LlamaKnownAnswers.resourceName, withExtension: "json") else {
-            throw XCTSkip("ext/nomic_embed/known_answers.json is not committed yet")
-        }
+        let url = try resource(LlamaKnownAnswers.resourceName, "json")
         return try LlamaKnownAnswers.load(from: url)
     }
 

@@ -7,5 +7,6 @@
 #define GARAGE_LLAMA_CAPI_H
 
 #include "llama.h"
+#include "ggml-rpc.h"
 
 #endif /* GARAGE_LLAMA_CAPI_H */

@@ -183,6 +183,7 @@ struct ModelsView: View {
                         }
                     case .inference:
                         AnyView(inferenceSection)
+                        AnyView(distributedSection)
                     }
                 }
                 .padding(20)
