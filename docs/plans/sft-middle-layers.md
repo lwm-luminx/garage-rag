@@ -1,15 +1,34 @@
 ---
 layout: default
 title: Middle-Layer SFT — LoRA Adapters Trained with MLX, Served by llama.cpp
+date: 2026-10-04
+status: Dataset export landed (M1); training next
+status_kind: active
 description: Design for fine-tuning the middle layers of an open-weight model on the Garage corpus with MLX on the Mac, exported as a LoRA adapter GGUF that the app's llama.cpp engine loads beside the quantized base model.
 ---
 
 # Middle-layer SFT: teaching the local model the corpus
 
-> **Status.** Design only. Nothing in this document exists in the code yet: there is no training
-> package, no adapter loading in `LlamaCppEngine`, no `train` section in the config. The pinned
-> llama.cpp (`v0.4.0`, `ext/llama_cpp/llama_cpp.MODULE.bazel`) already carries everything the
-> runtime side needs; the rest is laid out as milestones in §9.
+> **Status (2026-12-23):** M1, the dataset exporter, is built: `garage train export` and the
+> `ExportTrainingData` RPC (`rust/garage-service/src/training.rs`). It is Rust, since the Python package
+> this text names is gone. The trainer, the adapter export and adapter loading (M2 to M5) do not exist yet.
+>
+> Where the exporter departs from section 4:
+>
+> - **No system messages.** Gemma's chat template refuses them. The instruction is in the user turn, and a
+>   Messages reply gets the conversation before it as one transcript, which also covers group chats.
+> - **Abstention is screened by name, not by search score.** Rank fusion always returns something, so its
+>   score cannot say "absent". A question is kept when no passage, title or address holds its name or an alias.
+> - **Replay needs `--base-model`,** the model to be tuned. Another model's answers would pull it away from
+>   itself. Without the option there is no replay.
+> - **No grounded continuation of facts.** Continuations are of the owner's own documents only, so other
+>   people's text is never an answer word for word; it enters as facts.
+> - **Splits follow content, not document ids,** so two copies of a file fall on the same side, and a claim
+>   made by any trained document is never counted as held out.
+> - **Left out always:** received content, code, mail, sessions with AI assistants, documents credited to an
+>   AI model, and examples that look like they hold a credential.
+>
+> The text below stays as written.
 
 Garage retrieves. Every answer the MCP tools give is grounded in chunks and facts pulled from
 Postgres at question time, and the model behind `rag_ask` is whatever instruct model the user

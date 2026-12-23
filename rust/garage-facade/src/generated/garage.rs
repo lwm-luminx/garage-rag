@@ -965,6 +965,83 @@ pub struct EnrichFactsStatus {
     #[prost(string, repeated, tag = "14")]
     pub prompts: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
 }
+/// garage train export. Only what the owner wrote or keeps as reference is used; received content
+/// never is, and Messages threads only when asked, with the owner's own replies as the answers.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ExportTrainingDataRequest {
+    /// slugs; empty = every source
+    #[prost(string, repeated, tag = "1")]
+    pub sources: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    /// writes questions and rewordings; empty = facts.model
+    #[prost(string, tag = "2")]
+    pub model: ::prost::alloc::string::String,
+    /// empty = facts.provider
+    #[prost(string, tag = "3")]
+    pub provider: ::prost::alloc::string::String,
+    /// the model to be tuned, asked for replay answers; empty = no replay
+    #[prost(string, tag = "4")]
+    pub base_model: ::prost::alloc::string::String,
+    /// questions per fact; 0 = 5
+    #[prost(int32, tag = "5")]
+    pub questions: i32,
+    /// facts sampled; 0 = 1000
+    #[prost(int32, tag = "6")]
+    pub max_facts: i32,
+    /// of the split and the sample
+    #[prost(int64, tag = "7")]
+    pub seed: i64,
+    /// the owner's sent Messages, as replies
+    #[prost(bool, tag = "8")]
+    pub include_communications: bool,
+    /// ask no model: the owner's writing only
+    #[prost(bool, tag = "9")]
+    pub skip_generation: bool,
+}
+/// phase is started | progress (message, index of total) | example | finished (message, manifest_json).
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ExportTrainingDataEvent {
+    #[prost(string, tag = "1")]
+    pub phase: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub message: ::prost::alloc::string::String,
+    #[prost(int64, tag = "3")]
+    pub index: i64,
+    #[prost(int64, tag = "4")]
+    pub total: i64,
+    #[prost(message, optional, tag = "5")]
+    pub example: ::core::option::Option<TrainingExample>,
+    #[prost(string, tag = "6")]
+    pub manifest_json: ::prost::alloc::string::String,
+}
+/// One chat example and where it came from.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct TrainingExample {
+    /// phase1 (knowledge) | phase2 (voice): two training runs, in that order
+    #[prost(string, tag = "1")]
+    pub dataset: ::prost::alloc::string::String,
+    /// train | valid | test
+    #[prost(string, tag = "2")]
+    pub split: ::prost::alloc::string::String,
+    /// question | restatement | reverse | abstention | replay | writing | reply
+    #[prost(string, tag = "3")]
+    pub kind: ::prost::alloc::string::String,
+    #[prost(string, tag = "4")]
+    pub user: ::prost::alloc::string::String,
+    #[prost(string, tag = "5")]
+    pub assistant: ::prost::alloc::string::String,
+    /// 0 for an example that comes from no document
+    #[prost(int64, tag = "6")]
+    pub document_id: i64,
+    #[prost(string, tag = "7")]
+    pub document_uri: ::prost::alloc::string::String,
+    #[prost(int64, tag = "8")]
+    pub fact_id: i64,
+    /// the span of documents.content behind the answer
+    #[prost(int32, optional, tag = "9")]
+    pub char_start: ::core::option::Option<i32>,
+    #[prost(int32, optional, tag = "10")]
+    pub char_end: ::core::option::Option<i32>,
+}
 /// garage cluster-facts: link every potential fact to a distilled fact.
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct ClusterFactsRequest {
@@ -2549,6 +2626,33 @@ pub mod garage_service_client {
                 .insert(GrpcMethod::new("garage.GarageService", "ListFactPrompts"));
             self.inner.unary(req, path, codec).await
         }
+        /// --- Training data (docs/plans/sft-middle-layers.md) ---
+        /// The corpus as fine-tuning examples for the owner's own local model, streamed to the caller,
+        /// which writes them: the service is never given a path.
+        pub async fn export_training_data(
+            &mut self,
+            request: impl tonic::IntoRequest<super::ExportTrainingDataRequest>,
+        ) -> std::result::Result<
+            tonic::Response<tonic::codec::Streaming<super::ExportTrainingDataEvent>>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/garage.GarageService/ExportTrainingData",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("garage.GarageService", "ExportTrainingData"));
+            self.inner.server_streaming(req, path, codec).await
+        }
         /// --- Graph (Apache AGE; every reply says `available` where the server has none) ---
         /// The graph's vertex and edge labels, with counts: the Graph page's filters.
         pub async fn get_graph_labels(
@@ -3591,6 +3695,22 @@ pub mod garage_service_server {
             request: tonic::Request<super::ListFactPromptsRequest>,
         ) -> std::result::Result<
             tonic::Response<super::ListFactPromptsResponse>,
+            tonic::Status,
+        >;
+        /// Server streaming response type for the ExportTrainingData method.
+        type ExportTrainingDataStream: tonic::codegen::tokio_stream::Stream<
+                Item = std::result::Result<super::ExportTrainingDataEvent, tonic::Status>,
+            >
+            + std::marker::Send
+            + 'static;
+        /// --- Training data (docs/plans/sft-middle-layers.md) ---
+        /// The corpus as fine-tuning examples for the owner's own local model, streamed to the caller,
+        /// which writes them: the service is never given a path.
+        async fn export_training_data(
+            &self,
+            request: tonic::Request<super::ExportTrainingDataRequest>,
+        ) -> std::result::Result<
+            tonic::Response<Self::ExportTrainingDataStream>,
             tonic::Status,
         >;
         /// --- Graph (Apache AGE; every reply says `available` where the server has none) ---
@@ -5063,6 +5183,54 @@ pub mod garage_service_server {
                                 max_encoding_message_size,
                             );
                         let res = grpc.unary(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
+                "/garage.GarageService/ExportTrainingData" => {
+                    #[allow(non_camel_case_types)]
+                    struct ExportTrainingDataSvc<T: GarageService>(pub Arc<T>);
+                    impl<
+                        T: GarageService,
+                    > tonic::server::ServerStreamingService<
+                        super::ExportTrainingDataRequest,
+                    > for ExportTrainingDataSvc<T> {
+                        type Response = super::ExportTrainingDataEvent;
+                        type ResponseStream = T::ExportTrainingDataStream;
+                        type Future = BoxFuture<
+                            tonic::Response<Self::ResponseStream>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<super::ExportTrainingDataRequest>,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as GarageService>::export_training_data(&inner, request)
+                                    .await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = ExportTrainingDataSvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.server_streaming(method, req).await;
                         Ok(res)
                     };
                     Box::pin(fut)

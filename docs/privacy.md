@@ -131,6 +131,23 @@ backends are not shipped, and the fact distiller refuses a cloud model id with a
 clear error. Every extraction runs on Garage's own
 provider, through the same loopback-only client.
 
+### Training data stays yours
+
+`garage train export` turns your corpus into training examples for a local model of
+your own. It runs on this computer, when you ask, and writes to a new folder that only
+your account can read. Garage uploads none of it, trains nothing on it and shares it
+with nobody.
+
+- The questions are written by the model `facts.provider` names, under the same rules as
+  facts. If that server is another machine, documents go to it, as they do for facts.
+- Messages are left out unless you pass `--include-communications`. Then your own replies are
+  the examples, with the conversation before them as context. They are never sent to a model.
+- Text you received, sessions with AI assistants and examples that look like they hold a
+  password, key or card number are left out. The last is a pattern match and can miss one.
+
+The files hold your corpus in another form, and a model trained on them can repeat it. Treat
+both as you treat the corpus.
+
 ### What these layers do not cover — MCP clients
 
 The MCP server hands search results and document excerpts, communications
