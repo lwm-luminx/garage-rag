@@ -14,7 +14,7 @@ use garage_facade::proto;
 use garage_facade::proto::garage_service_server::GarageService as GarageServiceTrait;
 use garage_ingest::WalkPolicy;
 use garage_ingest::scanner::{ScanOptions, ScanResult, Ticker, scan_source};
-use garage_mcp::chat::{ChatModel, ChatSettings};
+use garage_mcp::chat::{Chat, ChatModel, ChatSettings};
 use garage_mcp::pyjson;
 use serde_json::{Map, Value};
 use tokio::sync::mpsc;
@@ -39,6 +39,7 @@ use crate::prompts::EffectivePrompt;
 use crate::registry::{StoragePlan, truncate_vector};
 use crate::search::{QueryEmbedder, SearchFilters, search, snippet};
 use crate::sources::{self, DEFAULT_MAX_DELETE_FRACTION};
+use crate::training::{self, ExportModels, ExportOptions};
 use crate::{backfill, corpus, db, graph, memory, prompts, registrations};
 
 /// What `GetVersion` and `garage --version` report: the app's release version. The `garage_rag`
@@ -148,6 +149,23 @@ impl GarageService {
         ChatModel::new(&chat_settings(config), host).map_err(|e| ServiceError::invalid(e.0))
     }
 
+    /// A local model for the training export: `model` on `provider`, each the facts model's when empty.
+    fn training_model(&self, config: &Config, provider: &str, model: &str) -> Result<Arc<dyn Chat>> {
+        let Some(host) = self.host.clone() else {
+            return Err(ServiceError::Unavailable("this process has no way to reach a model server".into()));
+        };
+        let mut settings = chat_settings(config);
+        settings.inference_provider.clear();
+        settings.inference_model.clear();
+        for (given, field) in [(provider, &mut settings.fact_provider), (model, &mut settings.fact_model)] {
+            if !given.is_empty() {
+                given.clone_into(field);
+            }
+        }
+        enrich::refuse_cloud_model_id(&settings.fact_model)?;
+        Ok(Arc::new(ChatModel::new(&settings, host).map_err(|e| ServiceError::invalid(e.0))?))
+    }
+
     /// The configuration in effect.
     pub fn config(&self) -> Config {
         self.config.read().unwrap_or_else(PoisonError::into_inner).clone()
@@ -228,6 +246,7 @@ impl GarageServiceTrait for GarageService {
     type ScanStream = StatusStream<proto::ScanStatus>;
     type BackfillStream = StatusStream<proto::BackfillStatus>;
     type EnrichFactsStream = StatusStream<proto::EnrichFactsStatus>;
+    type ExportTrainingDataStream = StatusStream<proto::ExportTrainingDataEvent>;
     type ClusterFactsStream = StatusStream<proto::ClusterFactsStatus>;
 
     // -- system -----------------------------------------------------------------------------
@@ -1503,6 +1522,54 @@ impl GarageServiceTrait for GarageService {
             };
         });
         ok(Box::pin(ReceiverStream::new(rx)) as Self::EnrichFactsStream)
+    }
+
+    async fn export_training_data(
+        &self,
+        request: Request<proto::ExportTrainingDataRequest>,
+    ) -> std::result::Result<Response<Self::ExportTrainingDataStream>, Status> {
+        let r = request.into_inner();
+        let config = self.config();
+        let number = |given: i32, default: usize| match usize::try_from(given) {
+            Ok(0) => Ok(default),
+            Ok(n) => Ok(n),
+            Err(_) => Err(ServiceError::invalid("questions and max_facts must not be negative")),
+        };
+        let (questions, max_facts) =
+            (number(r.questions, training::DEFAULT_QUESTIONS)?, number(r.max_facts, training::DEFAULT_MAX_FACTS)?);
+        let models = if r.skip_generation {
+            if !r.base_model.is_empty() {
+                return Err(
+                    ServiceError::invalid("replay asks the base model; it cannot run without generation").into()
+                );
+            }
+            ExportModels::default()
+        } else {
+            let writer = self.training_model(&config, &r.provider, &r.model)?;
+            let base = if r.base_model.is_empty() {
+                None
+            } else {
+                Some(self.training_model(&config, &r.provider, &r.base_model)?)
+            };
+            ExportModels { writer: Some(writer), base }
+        };
+        let client = self.client().await?;
+        let options = ExportOptions {
+            sources: r.sources,
+            questions,
+            max_facts,
+            seed: r.seed,
+            include_communications: r.include_communications,
+            access: self.access_filter(&client, &self.local_caller).await?,
+            self_name: config.self_name(),
+        };
+        let (tx, rx) = mpsc::channel(64);
+        tokio::spawn(async move {
+            if let Err(error) = training::export(&client, &options, &models, &tx).await {
+                let _ = tx.send(Err(Status::from(error))).await;
+            }
+        });
+        ok(Box::pin(ReceiverStream::new(rx)) as Self::ExportTrainingDataStream)
     }
 
     async fn cluster_facts(

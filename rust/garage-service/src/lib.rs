@@ -40,6 +40,7 @@ pub mod server;
 pub mod service;
 pub mod sessions_store;
 pub mod sources;
+pub mod training;
 
 pub use error::{Result, ServiceError};
 /// The access hooks' types, for the service's hosts and an extension's tests.

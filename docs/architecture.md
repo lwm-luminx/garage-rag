@@ -347,6 +347,18 @@ their labels from the catalog, so a label added later (a `RESTATES` edge) shows
 up in the page without a change to it, and a configured vertex label is
 searched by its `title` property.
 
+#### Training data (`garage-service`'s `training.rs`)
+
+`garage train export --output FOLDER` (the `ExportTrainingData` RPC) turns the corpus into chat-format
+JSONL for fine-tuning a local model of the owner's own. `phase1` is knowledge: each distilled fact as
+questions, rewordings and its inversion, written by the facts model, with questions the corpus cannot
+answer and, given `--base-model`, that model's own answers to general prompts. `phase2` is voice: the
+owner's documents and, with `--include-communications`, their replies in Messages. `--no-generate` asks no
+model and writes the voice set alone. Documents are split into `train`, `valid` and `test` before anything
+is generated; `provenance.jsonl` names the document and span behind each line, and `manifest.json` the
+options, the counts and what was left out. See the
+[plan]({{ '/plans/sft-middle-layers.html' | relative_url }}) and [privacy]({{ '/privacy.html' | relative_url }}).
+
 ### 8. Search (`search/hybrid.py`)
 
 Reciprocal Rank Fusion over vector KNN and Postgres FTS, `k = 60`, 200

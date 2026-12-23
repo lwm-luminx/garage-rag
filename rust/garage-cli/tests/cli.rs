@@ -167,7 +167,60 @@ fn exercise(database_url: &str) {
     assert_eq!(output.status.code(), Some(2), "{}", text(&output));
     assert!(text(&output).contains("No such command"), "{}", text(&output));
 
+    training_export(&scratch);
     mcp_over_stdio(&scratch);
+}
+
+/// `garage train export` writes what the owner wrote as chat examples, privately, and never over a
+/// folder that is there.
+fn training_export(scratch: &Scratch) {
+    let essays = scratch.dir.join("essays");
+    std::fs::create_dir_all(&essays).unwrap();
+    for name in ["rain", "wind", "snow"] {
+        let essay = format!("On {name}. {}", "I have watched it from this window for years. ".repeat(60));
+        std::fs::write(essays.join(format!("{name}.md")), essay).unwrap();
+    }
+    ok(&garage(scratch, &["config", "set", "identity.name", "Rick"]), "config set identity.name");
+    let folder = essays.to_str().unwrap();
+    ok(&garage(scratch, &["add-source", "essays", folder, "--trust", "authored"]), "add-source essays");
+    ok(&garage(scratch, &["ingest", "--source", "essays"]), "ingest essays");
+
+    let output = scratch.dir.join("training");
+    let args = ["train", "export", "--no-generate", "--source", "essays", "--output", output.to_str().unwrap()];
+    let shown = ok(&garage(scratch, &args), "train export");
+    assert!(shown.contains("from 3 documents"), "{shown}");
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(output.join("manifest.json")).unwrap()).unwrap();
+    let provenance = std::fs::read_to_string(output.join("provenance.jsonl")).unwrap();
+    let mut examples = 0;
+    for split in ["train", "valid", "test"] {
+        let path = output.join("phase2").join(format!("{split}.jsonl"));
+        let expected = manifest["examples"]["phase2"][split]["writing"].as_u64().unwrap_or(0);
+        assert_eq!(path.is_file(), expected > 0, "a split with nothing in it has no file");
+        let lines = std::fs::read_to_string(&path).unwrap_or_default();
+        for line in lines.lines() {
+            let row: serde_json::Value = serde_json::from_str(line).unwrap();
+            let messages = row["messages"].as_array().unwrap();
+            assert_eq!(messages.iter().map(|m| m["role"].as_str().unwrap()).collect::<Vec<_>>(), ["user", "assistant"]);
+            examples += 1;
+        }
+        assert_eq!(lines.lines().count() as u64, expected);
+        #[cfg(unix)]
+        if expected > 0 {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+    }
+    assert!(examples > 0);
+    assert_eq!(provenance.lines().count(), examples);
+
+    let again = garage(scratch, &args);
+    assert_eq!(again.status.code(), Some(2), "{}", text(&again));
+    assert!(text(&again).contains("already exists"), "{}", text(&again));
+    let other = scratch.dir.join("other");
+    let nothing = ["train", "export", "--no-generate", "--source", "nowhere", "--output", other.to_str().unwrap()];
+    assert_eq!(garage(scratch, &nothing).status.code(), Some(1));
+    assert!(!other.exists(), "a failed export leaves nothing behind");
 }
 
 /// `garage-mcp` answers `initialize`, lists its tools and runs `rag_stats` over stdio.

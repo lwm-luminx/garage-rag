@@ -594,6 +594,13 @@ above maps them to crates); the Rust code keeps their names in its docs.
     their `title` property. The app's Graph page (`Views/GraphView.swift`, radial layout in
     `GraphLayout.swift`) draws one vertex's neighbourhood; the Facts and Documents pages link into it
     with Show in Graph.
+- **Training data** (`garage-service`'s `training.rs`, `garage train export`, `ExportTrainingData` RPC,
+  [docs/plans/sft-middle-layers.md](docs/plans/sft-middle-layers.md)) — the corpus as chat-format JSONL for
+  fine-tuning the owner's own local model: `phase1` knowledge (questions, rewordings and inversions of
+  facts, abstention, the base model's replay) and `phase2` voice (their documents, and their Messages replies
+  with `--include-communications`). The RPC streams examples and is never given a path; the CLI writes them
+  0600 into a new folder. Never add received content, assistant sessions or another model's text as an answer,
+  and never send a communication to the writer model.
 - **Local inference** (`garage-embed`'s providers, `inference/`) — the one client for
   LM Studio, Ollama and the app's `LlamaXPCService`: embeddings, chat and model listing on the
   OpenAI-compatible `/v1` routes (Ollama embeddings stay on `/api/embed`), plus LM Studio model

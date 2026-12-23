@@ -958,3 +958,51 @@ fn backfill_runs_the_embed_worker_in_process_and_streams_its_progress() {
         })
     });
 }
+
+#[test]
+fn a_training_export_streams_over_grpc() {
+    common::with_db_url(|pool, url| {
+        Box::pin(async move {
+            let mut server = Running::start(&url, &scratch().join("garage.json")).await;
+            let client = &mut server.client;
+            let db = pool.get().await.unwrap();
+            let request = |skip_generation: bool, model: &str, questions: i32| proto::ExportTrainingDataRequest {
+                model: model.into(),
+                questions,
+                skip_generation,
+                ..Default::default()
+            };
+            let negative = client.export_training_data(request(true, "", -1)).await.unwrap_err();
+            assert_eq!(negative.code(), Code::InvalidArgument);
+            // This server has no way to a model.
+            let unreachable = client.export_training_data(request(false, "", 0)).await.unwrap_err();
+            assert_eq!(unreachable.code(), Code::Unavailable);
+            let mut empty = client.export_training_data(request(true, "", 0)).await.unwrap().into_inner();
+            assert_eq!(empty.message().await.unwrap_err().code(), Code::NotFound);
+
+            let notes = common::source(&db, "notes", json!({})).await;
+            let content = "It rained all week, and I wrote about it. ".repeat(60);
+            let note = common::document(&db, notes, "rain.md", &content, "document").await;
+            db.execute(
+                "WITH me AS (INSERT INTO authors (display_name, is_self) VALUES ('Rick', true) RETURNING id) \
+                 INSERT INTO document_authors (document_id, author_id, role) SELECT $1, id, 'author' FROM me",
+                &[&note],
+            )
+            .await
+            .unwrap();
+            let mut stream = client.export_training_data(request(true, "", 0)).await.unwrap().into_inner();
+            let mut events = Vec::new();
+            while let Some(event) = stream.message().await.unwrap() {
+                events.push(event);
+            }
+            assert_eq!(events.first().unwrap().phase, "started");
+            let example = events[1].example.as_ref().unwrap();
+            assert_eq!((example.kind.as_str(), example.document_id), ("writing", note));
+            let finished = events.last().unwrap();
+            assert_eq!(finished.phase, "finished");
+            let manifest: Value = serde_json::from_str(&finished.manifest_json).unwrap();
+            assert_eq!((&manifest["documents"], &manifest["writer_model"]), (&json!(1), &Value::Null));
+            server.stop().await;
+        })
+    });
+}

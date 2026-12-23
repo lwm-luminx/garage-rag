@@ -55,6 +55,11 @@ service GarageService {
     rpc ClusterFacts (ClusterFactsRequest) returns (stream ClusterFactsStatus);
     rpc ListFactPrompts (ListFactPromptsRequest) returns (ListFactPromptsResponse);
 
+    // --- Training data (docs/plans/sft-middle-layers.md) ---
+    // The corpus as fine-tuning examples for the owner's own local model, streamed to the caller,
+    // which writes them: the service is never given a path.
+    rpc ExportTrainingData (ExportTrainingDataRequest) returns (stream ExportTrainingDataEvent);
+
     // --- Graph (Apache AGE; every reply says `available` where the server has none) ---
     // The graph's vertex and edge labels, with counts: the Graph page's filters.
     rpc GetGraphLabels (GraphLabelsRequest) returns (GraphLabelsResponse);
@@ -728,6 +733,48 @@ message EnrichFactsStatus {
     string message = 12;
     int64 skipped = 13;            // finished: documents no prompt ran on; document: 1 when skipped
     repeated string prompts = 14;  // document: the prompts that ran on it; finished: the prompts selected
+}
+
+// ---------------------------------------------------------------------------
+// Training data
+// ---------------------------------------------------------------------------
+
+// garage train export. Only what the owner wrote or keeps as reference is used; received content
+// never is, and Messages threads only when asked, with the owner's own replies as the answers.
+message ExportTrainingDataRequest {
+    repeated string sources = 1;      // slugs; empty = every source
+    string model = 2;                 // writes questions and rewordings; empty = facts.model
+    string provider = 3;              // empty = facts.provider
+    string base_model = 4;            // the model to be tuned, asked for replay answers; empty = no replay
+    int32 questions = 5;              // questions per fact; 0 = 5
+    int32 max_facts = 6;              // facts sampled; 0 = 1000
+    int64 seed = 7;                   // of the split and the sample
+    bool include_communications = 8;  // the owner's sent Messages, as replies
+    bool skip_generation = 9;         // ask no model: the owner's writing only
+}
+
+// phase is started | progress (message, index of total) | example | finished (message, manifest_json).
+message ExportTrainingDataEvent {
+    string phase = 1;
+    string message = 2;
+    int64 index = 3;
+    int64 total = 4;
+    TrainingExample example = 5;
+    string manifest_json = 6;
+}
+
+// One chat example and where it came from.
+message TrainingExample {
+    string dataset = 1;   // phase1 (knowledge) | phase2 (voice): two training runs, in that order
+    string split = 2;     // train | valid | test
+    string kind = 3;      // question | restatement | reverse | abstention | replay | writing | reply
+    string user = 4;
+    string assistant = 5;
+    int64 document_id = 6;    // 0 for an example that comes from no document
+    string document_uri = 7;
+    int64 fact_id = 8;
+    optional int32 char_start = 9;  // the span of documents.content behind the answer
+    optional int32 char_end = 10;
 }
 
 // garage cluster-facts: link every potential fact to a distilled fact.

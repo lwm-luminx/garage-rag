@@ -223,6 +223,7 @@ pub const READ_PATHS: &[(&str, ReadPath)] = &[
     ("EnrichFacts", ReadPath::NotARead),
     ("ClusterFacts", ReadPath::NotARead),
     ("ListFactPrompts", ReadPath::NotARead),
+    ("ExportTrainingData", ReadPath::Asks),
     ("GetGraphLabels", ReadPath::NotYet),
     ("FindGraphVertices", ReadPath::NotYet),
     ("GetGraphNeighborhood", ReadPath::NotYet),
